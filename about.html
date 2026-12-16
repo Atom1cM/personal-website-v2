@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#fdf8e9">
+  <meta name="description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
+  <meta property="og:type" content="profile">
+  <meta property="og:site_name" content="Lucas Daniel">
+  <meta property="og:title" content="About Lucas Daniel · Finance and investment banking">
+  <meta property="og:description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
+  <meta property="og:image" content="/lucas-daniel.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Lucas Daniel’s illustrated trail from North Texas to San Francisco">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="About Lucas Daniel · Finance and investment banking">
+  <meta name="twitter:description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
+  <meta name="twitter:image" content="/lucas-daniel.jpg">
+  <meta name="twitter:image:alt" content="Lucas Daniel’s illustrated trail from North Texas to San Francisco">
+  <title>About Lucas Daniel · Finance and investment banking</title>
+  <link rel="icon" href="assets/mountain.svg">
+  <link rel="preload" href="assets/web/display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/web/body.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="about.css">
+  <noscript>
+    <style>
+      header noscript { display: contents }
+      header noscript a:not(:target), header:has(noscript :target) > .back { display: none }
+    </style>
+  </noscript>
+</head>
+<body>
+  <header>
+    <a tabindex="0" class="back" href="./">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg>
+      <span>Walk the trail</span>
+    </a>
+    <noscript>
+      <a tabindex="0" class="back" id="before-foster" href="./?view=story#before-foster">Back to story</a>
+      <a tabindex="0" class="back" id="washington" href="./?view=story#washington">Back to story</a>
+      <a tabindex="0" class="back" id="quantum" href="./?view=story#quantum">Back to story</a>
+      <a tabindex="0" class="back" id="td" href="./?view=story#td">Back to story</a>
+      <a tabindex="0" class="back" id="travel" href="./?view=story#travel">Back to story</a>
+      <a tabindex="0" class="back" id="hobbies" href="./?view=story#hobbies">Back to story</a>
+      <a tabindex="0" class="back" id="summit" href="./?view=story#summit">Back to story</a>
+    </noscript>
+    <a tabindex="0" class="contact" href="https://www.linkedin.com/in/lucas-van-daniel/" target="_blank" rel="noopener noreferrer">
+      LinkedIn
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+    </a>
+  </header>
+  <main>
+    <div class="hello">Hi, I’m</div>
+    <h1 aria-label="Lucas Daniel">Lucas Dan<span class="sunrise">i</span>el</h1>
+    <picture>
+      <source media="(max-width: 560px)" srcset="assets/web/panorama-phone.webp" width="850" height="250">
+      <img src="assets/web/panorama.webp" alt="An illustrated trail from North Texas through Seattle to San Francisco" width="1680" height="370">
+    </picture>
+    <section>
+      <div>Education</div>
+      <h2>University of Washington</h2>
+      <p>I grew up in North Texas and moved to Seattle to study finance at the Foster School of Business, aiming to graduate in <time datetime="2026-12">December 2026</time>.</p>
+    </section>
+    <section class="job">
+      <div>Seattle <span>April – September 2025</span></div>
+      <h2>Quantum Tech Partners</h2>
+      <p class="role">Investment Banking Summer Analyst</p>
+      <p>I studied player retention and conversion at gaming companies. My quarterly report for investors covered <span class="together">300+ funding</span> rounds and <span class="together">50+ mergers</span> and acquisitions.</p>
+    </section>
+    <section class="job">
+      <div>San Francisco <span>June – August 2026</span></div>
+      <h2>TD Securities</h2>
+      <p class="role">TMT Investment Banking Summer Analyst</p>
+      <p>I built valuation models for at least five assignments in semiconductors, hardware and emerging technology. <span class="together">I used</span> discounted cash flows, comparable companies and past transactions.</p>
+    </section>
+    <section>
+      <div>Next stop</div>
+      <h2>San Francisco</h2>
+      <p>I plan to start full-time in investment banking in <time datetime="2027-07">July 2027</time>.</p>
+    </section>
+  </main>
+  <footer>
+    <div>Away from my desk</div>
+    <p class="handwriting">I love exploring new places with my girlfriend. I was a barista for three years and still love making coffee.</p>
+  </footer>
+  <script>
+    // Keep both the chosen reading mode and the stop, including after
+    // a graphics fallback. Only the local story path is a return target.
+    const back = document.querySelector('.back')
+    if (new URLSearchParams(location.search).get('view') === 'story') {
+      back.search = '?view=story'
+      back.querySelector('span').textContent = 'Back to story'
+    }
+    back.hash = location.hash
+  </script>
+</body>
+</html>

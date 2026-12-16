@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#91cee0">
+  <meta name="description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
+  <meta property="og:type" content="profile">
+  <meta property="og:site_name" content="Lucas Daniel">
+  <meta property="og:title" content="Lucas Daniel · Finance at the University of Washington">
+  <meta property="og:description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
+  <meta property="og:image" content="/lucas-daniel.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Lucas Daniel’s illustrated trail from North Texas to San Francisco">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Lucas Daniel · Finance at the University of Washington">
+  <meta name="twitter:description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
+  <meta name="twitter:image" content="/lucas-daniel.jpg">
+  <meta name="twitter:image:alt" content="Lucas Daniel’s illustrated trail from North Texas to San Francisco">
+  <title>Lucas Daniel · Finance at the University of Washington</title>
+  <link rel="icon" href="assets/mountain.svg">
+  <link rel="preload" href="assets/web/display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/web/body.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/web/pen.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    if (new URLSearchParams(location.search).get('view') !== 'story') {
+      document.documentElement.className = 'trail starting'
+      // Browsers can wait for the module before matching :target. Pick the
+      // right chapter and escape links as soon as the HTML is parsed.
+      document.addEventListener('readystatechange', function selectOpening() {
+        if (!document.documentElement.classList.contains('starting')) return
+        const stop = document.getElementById(location.hash.slice(1))?.closest('.journal section')
+        document.querySelector('[data-opening]')?.removeAttribute('data-opening')
+        if (stop) stop.dataset.opening = ''
+        document.querySelector('.skip').hash = document.querySelector('.about').hash = stop?.id || ''
+        // Back and Forward can change the bookmark before the graphics load.
+        window.addEventListener('hashchange', selectOpening, { once: true })
+      }, { once: true })
+    }
+    // If the entry module fails, preserve the bookmark on trips to About
+    // from either a direct story link or the illustrated opening.
+    document.addEventListener('DOMContentLoaded', () => {
+      // Initial fragment navigation can drop keyboard focus after a slow
+      // module load. Leave any newer choice of control alone.
+      const focus = document.activeElement
+      if (focus?.matches(':focus-visible')) {
+        window.addEventListener('load', () => requestAnimationFrame(() => {
+          if (document.activeElement !== document.body && document.activeElement !== focus) return
+          // WebKit can still report focus on the hidden reading link here.
+          if (focus.matches('.skip') && !document.documentElement.classList.contains('trail')) {
+            const chapter = document.getElementById(location.hash.slice(1))?.closest('.journal section')
+            const heading = (chapter || document.querySelector('#trailhead')).querySelector('h1,h2')
+            heading.tabIndex = -1
+            heading.focus({ preventScroll: true })
+          } else focus.focus({ preventScroll: true })
+        }), { once: true })
+      }
+      if (!document.getElementById('landscape')) return
+      document.documentElement.className = ''
+      document.title = 'Lucas Daniel · My story'
+      const about = document.querySelector('.about')
+      about.search = '?view=story'
+      function linkChapter() {
+        const stop = document.getElementById(location.hash.slice(1))?.closest('.journal section')
+        about.hash = stop?.id || ''
+        stop?.scrollIntoView()
+      }
+      linkChapter()
+      window.addEventListener('hashchange', linkChapter)
+    })
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <noscript>
+    <style>
+      /* Without a script, the fragment selects the chapter's About link. */
+      .tools noscript { display: contents }
+      .tools noscript a, :root:has(.chapter:target, .chapter .note:target) .tools > .about { display: none }
+      :root:has(#before-foster:target, #overlook:target) .tools [href$="#before-foster"],
+      :root:has(#washington:target) .tools [href$="#washington"],
+      :root:has(#quantum:target) .tools [href$="#quantum"],
+      :root:has(#td:target) .tools [href$="#td"],
+      :root:has(#travel:target) .tools [href$="#travel"],
+      :root:has(#hobbies:target, #ideas:target) .tools [href$="#hobbies"],
+      :root:has(#summit:target) .tools [href$="#summit"] { display: flex }
+    </style>
+  </noscript>
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <!-- Explicit zero tab indices keep the links in document order for
+       WebKit users whose Tab key otherwise visits form controls only. -->
+  <header>
+    <a tabindex="0" class="skip paper" href="?view=story">Read all eight stops</a>
+    <a tabindex="0" class="paper resume" href="./" hidden>Walk the trail
+      <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a>
+    <button class="paper map-button" aria-labelledby="map-name map-counter" aria-haspopup="dialog" aria-controls="map">
+      <img class="folded-map" src="assets/folded-map.svg" alt="" width="60" height="54">
+      <span class="map-name" id="map-name">Trail map</span>
+      <span class="counter" id="map-counter">01 / 08</span>
+    </button>
+    <nav class="paper links tools" aria-label="About and contact">
+      <a tabindex="0" class="about" href="about.html">About</a>
+      <noscript>
+        <a tabindex="0" href="about.html#before-foster">About</a>
+        <a tabindex="0" href="about.html#washington">About</a>
+        <a tabindex="0" href="about.html#quantum">About</a>
+        <a tabindex="0" href="about.html#td">About</a>
+        <a tabindex="0" href="about.html#travel">About</a>
+        <a tabindex="0" href="about.html#hobbies">About</a>
+        <a tabindex="0" href="about.html#summit">About</a>
+      </noscript>
+      <a tabindex="0" class="profile" href="https://www.linkedin.com/in/lucas-van-daniel/" target="_blank" rel="noopener noreferrer">LinkedIn
+        <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </a>
+    </nav>
+  </header>
+  <main>
+    <div class="stage">
+      <div class="day" aria-hidden="true"></div>
+      <div class="afternoon" aria-hidden="true"></div>
+      <div class="twilight" aria-hidden="true"></div>
+      <div class="dusk" aria-hidden="true"></div>
+      <div class="afterglow" aria-hidden="true"></div>
+      <div class="night" aria-hidden="true"><div class="moon"></div></div>
+      <template id="landscape">
+        <div class="sun" aria-hidden="true">
+          <img src="assets/web/sun.webp" alt=""
+            srcset="assets/web/sun-small.webp 224w, assets/web/sun.webp 340w"
+            sizes="(max-aspect-ratio: 9/10) min(17vw, 8.5svh), (max-height: 485px) 13.5svh, min(13vw, 20svh)">
+        </div>
+        <div class="skyline" aria-hidden="true">
+          <div class="divide"></div>
+          <div class="spires">
+            <picture>
+              <source media="(max-width: 690px)" srcset="assets/web/spires-small.webp">
+              <img alt="" fetchpriority="high" src="assets/web/spires.webp" hidden>
+            </picture>
+            <div class="pennant" hidden></div>
+          </div>
+          <div class="timberline"></div>
+        </div>
+        <div class="foothills" aria-hidden="true"></div>
+        <div class="weather" aria-hidden="true">
+          <img class="cloud" src="assets/web/cloud.webp" alt="">
+          <img class="cloud right" src="assets/level/cumulus.webp" alt="">
+          <div class="birds"><i></i><i></i><i></i></div>
+        </div>
+        <canvas class="terrain" aria-hidden="true"></canvas>
+        <div class="evening" aria-hidden="true"></div>
+        <div class="hiker">
+          <div class="shadow" hidden></div>
+          <div class="figure">
+            <img class="pose" alt="Lucas waving at the trailhead beside a squirrel on a stump" width="510" height="652" fetchpriority="high" decoding="sync" hidden>
+          </div>
+        </div>
+      </template>
+      <article class="journal" aria-label="My story">
+        <section id="trailhead" class="intro" data-label="Trailhead">
+          <div class="note">Hi, I’m</div>
+          <h1 aria-label="Lucas Daniel">Lucas Dan<span class="sunrise">i</span>el</h1>
+          <p>Finance <span class="dot">•</span> <span>University of Washington</span></p>
+        </section>
+        <section id="before-foster" class="chapter">
+          <div class="note" id="overlook">Where I’m from</div>
+          <h2>North Texas</h2>
+          <p>I was born and raised here before heading to Seattle for college.</p>
+        </section>
+        <section id="washington" class="chapter">
+          <div class="note">Seattle, Washington</div>
+          <h2>Foster School of Business</h2>
+          <p>I came to UW to study finance, aiming to graduate in <span class="together">December 2026.</span></p>
+        </section>
+        <section id="quantum" class="chapter">
+          <div class="note">Investment banking · 2025</div>
+          <h2>Quantum Tech Partners</h2>
+          <p>I studied what keeps players coming back and analyzed 300+ funding rounds in gaming.</p>
+        </section>
+        <section id="td" class="chapter">
+          <div class="note">Investment banking · 2026</div>
+          <h2>TD Securities</h2>
+          <p>I built valuation models for semiconductor and hardware companies.</p>
+        </section>
+        <section id="travel" class="chapter" data-label="Travel">
+          <div class="note">Time with loved ones</div>
+          <h2>Away from my desk</h2>
+          <p>I love exploring new places with my girlfriend.</p>
+        </section>
+        <section id="hobbies" class="chapter" data-label="Coffee">
+          <div class="note" id="ideas">Hobbies</div>
+          <h2>Coffee by the fire</h2>
+          <p>I worked as a barista for three years. I still love making coffee.</p>
+        </section>
+        <section id="summit" class="chapter">
+          <div class="note">The next climb</div>
+          <h2>San Francisco</h2>
+          <p>I plan to start a <span class="together">full-time</span> investment banking role here in <span class="together">July 2027.</span></p>
+          <a tabindex="0" class="paper profile" href="https://www.linkedin.com/in/lucas-van-daniel/" target="_blank" rel="noopener noreferrer">Connect on LinkedIn
+            <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+          </a>
+        </section>
+      </article>
+    </div>
+    <div class="steps" aria-hidden="true"></div>
+    <nav class="route" aria-label="Trail stops"></nav>
+    <button class="paper advance"><span>Scroll to climb</span><svg viewBox="0 0 24 24" class="line" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></button>
+  </main>
+  <div class="announcement" aria-live="polite" aria-atomic="true"></div>
+  <dialog id="map" aria-labelledby="map-title" aria-describedby="map-endpoints">
+    <button class="close" aria-label="Close trail map" autofocus><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+    <div class="chart" aria-hidden="true"></div>
+    <div class="itinerary">
+      <h2 id="map-title">Trail map</h2>
+      <p class="endpoints" id="map-endpoints">North Texas to San Francisco</p>
+      <p class="map-current" aria-live="polite"></p>
+      <nav id="stops" aria-label="Jump to a stop"></nav>
+      <div class="preferences">
+        <button class="motion" aria-pressed="true">Motion<span class="motion-status" aria-hidden="true" hidden>off (system setting)</span></button>
+      </div>
+      <div class="map-actions">
+        <button class="switch-map" aria-controls="stops">View route</button>
+        <a tabindex="0" class="read-story" href="?view=story">
+          <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14"/></svg>
+          Read all eight stops
+        </a>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 124">
+  <defs>
+    <path id="moon" d="M64 5C38 7 16 24 10 51 3 89 32 115 64 115 88 114 106 100 114 79 98 92 79 96 60 85 31 67 30 28 64 5Z"/>
+    <path id="star" d="M0 -12L3 -3 11 0 3 3 0 12 -3 3 -11 0 -3 -3Z"/>
+  </defs>
+  <use href="#moon" transform="translate(0,4)" fill="#c48240"/>
+  <use href="#moon" fill="#ffe8a6" stroke="#fff1cf" stroke-width="2"/>
+  <path d="M64 5Q13 38 48 91L60 85Q18 53 64 5" fill="#efb75f"/>
+  <path d="M60 85Q88 104 114 79Q75 124 48 91Z" fill="#ffdb84"/>
+  <path d="M53 10Q10 25 13 68Q14 35 53 10Z" fill="#fff9da"/>
+  <g fill="#f6cb79">
+    <path d="M20 47L26 43 31 48 30 53 25 56 20 53Z"/>
+    <path d="M28 65L32 63 35 66 34 70 30 71 28 68Z"/>
+    <path d="M40 93L44 89 51 92 50 99 44 100 40 96Z"/>
+    <circle cx="35" cy="85" r="2"/>
+  </g>
+  <g fill="#ffe89c">
+    <use href="#star" transform="translate(74,49) rotate(-6) scale(1.22)"/>
+    <use href="#star" transform="translate(96,30) rotate(8) scale(.62)"/>
+    <use href="#star" transform="translate(98,69) scale(.47)"/>
+  </g>
+  <path d="M72 34L74 49L87 48L78 45Z" fill="#fffce1"/>
+</svg>

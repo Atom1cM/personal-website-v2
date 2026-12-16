@@ -1,0 +1,187 @@
+@import "./type.css";
+
+:root {
+  --rust: #994128;
+  --line: #d9c9ac;
+  --gap: clamp(1.375rem, 3.1svh, 2rem);
+  --name: clamp(3.6rem, min(9.1vw, 8.8svh), 5.4rem);
+  --margin: min(6vw, 3rem);
+  color: #143e35;
+  background: linear-gradient(#fffaf0d4, #fffaf0d4), #f9efd7 url(assets/web/fiber.webp);
+  font: 600 100%/1.46 Nunito, Arial, sans-serif;
+}
+* { box-sizing: border-box }
+body {
+  --top: max(.875rem, 2.55svh);
+  --bottom: max(2rem, 4svh);
+  max-width: 60rem;
+  margin: auto;
+  /* Keep the focus outline inside the usable area on notched screens. */
+  padding: max(var(--top), env(safe-area-inset-top) + 8px) max(var(--margin), env(safe-area-inset-right) + 8px)
+    max(var(--bottom), env(safe-area-inset-bottom) + 8px) max(var(--margin), env(safe-area-inset-left) + 8px);
+}
+header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px }
+a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: .33em;
+  color: inherit;
+  font-size: clamp(1rem, 2vw, 1.0625rem);
+  font-weight: 850;
+  text-decoration-thickness: .08em;
+  text-underline-offset: .24em;
+}
+a:hover { color: var(--rust); text-decoration: underline }
+a:focus-visible { outline: 3px solid var(--rust); outline-offset: 3px; border-radius: 3px }
+.back { text-decoration: none }
+.contact { color: var(--rust) }
+.contact:hover { color: #79301d; text-decoration-thickness: .12em }
+svg { width: 1.15em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+h1, h2, p { margin: 0 }
+.hello {
+  width: fit-content;
+  margin-inline: auto;
+  text-align: center;
+  color: var(--rust);
+  font: 700 2.15rem/1.14 Caveat, cursive;
+  transform: rotate(-3deg);
+}
+h1, h2 {
+  font: 400 var(--name)/1.06 Caprasimo, Georgia, serif;
+  letter-spacing: -.024em;
+  text-wrap: balance;
+}
+h1 { text-align: center; margin-block: .025em .36em }
+h2 {
+  font-size: clamp(1.5rem, 3.55cqi, 1.925rem);
+  line-height: 1.13;
+  text-wrap: pretty;
+}
+picture {
+  display: block;
+  padding: 4px;
+  background: #fffdf7;
+  box-shadow: 0 0 0 1px #85643932, 0 2px 3px #52311314, 0 6px 14px #5231130b;
+}
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+section, footer {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: max(12.75rem, 25%) 1fr;
+  row-gap: .5rem;
+  padding-block: var(--gap);
+}
+section { border-bottom: 1px solid var(--line) }
+:is(section, footer) div {
+  color: var(--rust);
+  font-size: .8125rem;
+  letter-spacing: .11em;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+p { grid-column: 2; font-size: 1.15625rem; color: #28443e; text-wrap: balance }
+section:first-of-type p { max-width: 25em; text-wrap: pretty }
+.job div { grid-row: 1 / 3 }
+.job div span {
+  display: block;
+  margin-top: .5em;
+  font-size: .96875rem;
+  color: #526058;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+.job .role { color: inherit; font-size: 1.09rem; font-weight: 850; line-height: 1.34; margin-top: -.12em }
+time { white-space: nowrap; color: #143e35; font-weight: 850 }
+footer { padding-bottom: 0 }
+footer p { width: fit-content; color: inherit; font: 700 1.875rem/1.16 Caveat, cursive; transform: rotate(-1deg) }
+
+@media screen {
+  body { container-type: inline-size }
+  section p { line-height: 1.5 }
+  .together { white-space: nowrap }
+}
+@container (min-width: 44rem) {
+  /* Align each city and date with the employer and role across the page. */
+  .job div { display: grid; grid-template-rows: subgrid; align-self: stretch; align-items: baseline }
+  .job div span { margin-top: 0 }
+}
+@container (min-width: 28rem) {
+  /* Share the greeting line, leaving the name its full measure. */
+  header {
+    position: relative;
+    margin-bottom: -44px;
+    pointer-events: none;
+  }
+  header a { pointer-events: auto }
+  .hello { line-height: max(44px, 1.14em) }
+}
+@media screen and (min-width: 50rem) and (max-height: 800px) {
+  body { --top: .75rem; --bottom: 1.25rem }
+  h1 { margin-bottom: .29em }
+  h2 { font-size: min(3.55cqi, 1.77rem) }
+  section p { font-size: 1.09rem }
+  footer p { font-size: 1.71rem }
+}
+@container (width < 44rem) {
+  main, footer { --gap: clamp(1.25rem, 5.8cqi, 1.875rem); --name: clamp(2rem, 15.2cqi, 4.5rem) }
+  /* Leave room between the LinkedIn focus ring and the sun over the i. */
+  h1 { margin-block: .15em .24em }
+  section, footer { display: block }
+  :is(section, footer) div { font-size: .75rem; margin-bottom: .46em }
+  h2 { font-size: clamp(1.2rem, 7.45cqi, 1.8125rem) }
+  section p { margin-top: .4em; font-size: clamp(1rem, 4.9cqi, 1.15625rem) }
+  .job div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .12em 1.25rem }
+  .job div span { margin: 0; font-size: .875rem }
+  .job .role { font-size: clamp(1rem, 4.5cqi, 1.09rem); margin-top: .26em }
+  .job .role + p { margin-top: .5em }
+  footer p { font-size: clamp(1.375rem, 5.65vw, 1.8rem) }
+}
+@media screen and (width < 34rem) {
+  body { --top: .5rem; --bottom: 1.5rem }
+}
+@container (width < 28rem) {
+  .hello { margin-top: .35em; font-size: 1.7rem }
+  h1 { margin-block: .08em .3em }
+  picture { padding: 3px }
+  section:first-of-type p { text-wrap: balance }
+}
+@container (width < 17rem) {
+  .job div { flex-direction: column }
+}
+@container (width < 8rem) {
+  /* At high text zoom even a single month and year may need two lines. */
+  time, .together { white-space: normal }
+}
+@media (forced-colors: active) {
+  :root { background: Canvas }
+  .sunrise::after { display: none }
+}
+@media print {
+  @page { margin: 14mm 19mm }
+  :root { --gap: 17pt; --name: 39pt; background: white; color: #173c36 }
+  body { padding: 0 }
+  a:focus-visible { outline: none }
+  .back, .hello, .sunrise::after, .contact svg { display: none }
+  .sunrise { position: static }
+  h1 { margin-block: 2pt 16pt }
+  picture { padding: 0; box-shadow: none }
+  section, footer { grid-template-columns: 28% 1fr; row-gap: 3.75pt }
+  h2 { font-size: 16.5pt }
+  :is(section, footer) div { font-size: 8.5pt }
+  .job div span { font-size: 9.75pt }
+  .job .role { font-size: 11pt }
+  main p { font-size: 11.5pt }
+  footer p { font-size: 18pt; transform: none }
+  header { display: block; position: fixed; bottom: 0; border-top: 1pt solid; width: 100% }
+  .contact { display: flex; justify-content: space-between; font-size: 11pt; color: inherit; text-decoration: none }
+  .contact::after { content: attr(href); font-weight: 700; text-decoration: underline }
+}

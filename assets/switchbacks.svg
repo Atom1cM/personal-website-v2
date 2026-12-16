@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 280" preserveAspectRatio="none">
+  <defs>
+    <path id="trail" d="M21 0C22 13 31 25 30 40S13 64 14 80C15 98 29 102 28 120S19 147 20 160C21 173 33 181 31 200S11 223 14 240C17 257 26 263 24 280"/>
+  </defs>
+  <use href="#trail" fill="none" stroke="#825331" stroke-width="8.5" transform="translate(.4 1.2)"/>
+  <use href="#trail" fill="none" stroke="#fff7dc" stroke-width="8.5"/>
+  <use href="#trail" fill="none" stroke="#f7dca9" stroke-width="5.8"/>
+  <use href="#trail" fill="none" stroke="#a64e29" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="3.9 5"/>
+</svg>

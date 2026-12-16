@@ -1,0 +1,28 @@
+@font-face {
+  font-family: Caprasimo;
+  src: url(assets/web/display.woff2) format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: Nunito;
+  src: url(assets/web/body.woff2) format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: Caveat;
+  src: url(assets/web/pen.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+.sunrise { position: relative }
+.sunrise::after {
+  content: '';
+  position: absolute;
+  width: .465em;
+  height: .499em;
+  top: .015em;
+  left: -.055em;
+  background: url(assets/sunspot.svg) center / contain no-repeat;
+  pointer-events: none;
+}
