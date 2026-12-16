@@ -9,6 +9,10 @@ export function smooth(value, start, finish) {
   return t * t * (3 - 2 * t)
 }
 
+// Ease into and out of a range along the trail or across screen sizes.
+export const smoothBand = (value, start, full, fade, end) =>
+  smooth(value, start, full) * (1 - smooth(value, fade, end))
+
 export const lerp = (from, to, part) => (1 - part) * from + part * to
 export const TAU = Math.PI * 2
 
@@ -85,9 +89,9 @@ export function routeDirection(position) {
 }
 
 export function cameraBearing(position) {
-  const campusView = smooth(position, 0, .92) * (1 - smooth(position, 1.08, 2))
+  const campusView = smoothBand(position, 0, .92, 1.08, 2)
   const rightSweep = .42 * Math.sin(position * Math.PI) ** 2 * (1 - smooth(position, 1.6, 2))
-  const mountain = smooth(position, 3, 3.34) * (1 - smooth(position, 3.33, 3.82))
+  const mountain = smoothBand(position, 3, 3.34, 3.33, 3.82)
   const leftSweep = position > 3 && position < 4
     ? Math.sin(position * Math.PI) * (1 - smooth(position, 3.91, 4)) : 0
   return campusAngle * campusView + rightSweep * (1 - campusView)

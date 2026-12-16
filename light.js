@@ -11,7 +11,6 @@ export function createSun() {
   const ray = new Vector3()
   const frustum = new Frustum()
   const casters = new Frustum()
-  const matrix = new Matrix4()
   const view = new Matrix4()
 
   function place(position, bearing, camera, walker, visible) {
@@ -21,16 +20,14 @@ export function createSun() {
     const depth = .71 + .04 * altitude
     const x = Math.sin(bearing)
     const z = Math.cos(bearing)
-    center.copy(walker)
-    center.x -= x * 3.5
-    center.z -= z * 3.5
+    center.set(walker.x - x * 3.5, walker.y, walker.z - z * 3.5)
     ray.set(z * side - x * depth, .98 + 1.4 * altitude, -x * side - z * depth).normalize()
     light.position.copy(center).addScaledVector(ray, 42)
     light.lookAt(center)
     light.updateMatrixWorld()
-    matrix.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-    frustum.setFromProjectionMatrix(matrix)
-    view.multiplyMatrices(matrix, camera.matrixWorld)
+    view.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(view)
+    view.multiply(camera.matrixWorld)
 
     // A caster may lie offscreen between any visible point and the sun.
     // Tilt camera planes facing away from the sun parallel to its rays by

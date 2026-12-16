@@ -9,6 +9,24 @@ export function surface(geometry, style) {
   return part
 }
 
+// Sample vertices at whole steps and facet centres at half steps.
+export function circle(sides, sample, offset = 0) {
+  return Array.from({ length: sides }, (_, i) => sample(TAU * (i + offset) / sides, i))
+}
+
+// A profile lists [distance, radius, ...finish] at each step along an axis.
+// Place each ring in the model's coordinates and paint the band leading to it.
+export function revolve(profile, sides, place, paint) {
+  const spokes = circle(sides, a => [Math.cos(a), Math.sin(a)])
+  let last
+  for (const [i, step] of profile.entries()) {
+    const [y, r] = step
+    const rim = r ? spokes.map(([x, z]) => place(r * x, y, r * z)) : place(0, y, 0)
+    if (last) paint(last, rim, step, profile[i - 1])
+    last = rim
+  }
+}
+
 // Bake the folded faces, edge highlights and shaded undersides into vertex
 // colours, using the same linear RGB bytes as the surrounding landscape.
 const inks = new Map()
@@ -59,6 +77,17 @@ export function metalwork() {
       }
     }
   }
+  // Join two closed outlines, either of which may taper to a single point.
+  // A palette repeats around the rim. Facet lighting scales both edges.
+  function band(ink, base, rim, low = 1, high = low, light) {
+    const start = typeof base[0] === 'number', end = typeof rim[0] === 'number'
+    const count = start ? rim.length : base.length
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count, shade = light ? light[i] : 1
+      const points = start ? [base, rim[i], rim[j]] : end ? [base[i], base[j], rim] : [base[i], base[j], rim[j], rim[i]]
+      face(Array.isArray(ink) ? ink[i % ink.length] : ink, points, low * shade, high * shade)
+    }
+  }
   function panel(ink, a, b, y, h, z, low = 1, high = low) {
     face(ink, [[a, y, z], [b, y, z], [b, h, z], [a, h, z]], low, high)
   }
@@ -80,45 +109,28 @@ export function metalwork() {
     if (!thickness) return
     const inner = z < 0 ? z + thickness : z - thickness
     const back = edge.map(([a, b]) => [a, b, inner])
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4
-      face(ink, [back[i], back[j], front[j], front[i]], i === 2 ? 1.48 : .48)
-    }
+    band(ink, back, front, 1, 1, [.48, .48, 1.48, .48])
   }
 
   // Turn a stepped profile about a boiler, chimney or wheel axle. Each
   // entry supplies the radius at that station and ink for the preceding band.
   function turn(axis, x, y, z, profile, count = 16, rolling = false) {
-    const ring = (along, radius) => Array.from({ length: count }, (_, i) => {
-      const a = i * TAU / count
-      const u = radius * Math.cos(a), v = radius * Math.sin(a)
-      if (axis === 'x') return [x + along, y + v, z + u]
-      if (axis === 'y') return [x + u, y + along, z + v]
-      return [x + u, y + v, z + along]
-    })
-    let last = ring(...profile[0])
-    for (let k = 1; k < profile.length; k++) {
-      const [along, radius, ink] = profile[k]
-      const previous = profile[k - 1]
-      const rim = ring(along, radius)
-      const flat = along === previous[0]
-      const endLight = axis === 'y' ? (previous[1] > radius ? 1.36 : .52) : 1
+    const point = (u, along, v) => axis === 'x' ? [x + along, y + v, z + u]
+      : axis === 'y' ? [x + u, y + along, z + v] : [x + u, y + v, z + along]
+    // A painted sun glint would rotate with the driving wheels.
+    const light = !rolling && circle(count, a => {
+      const crest = axis === 'y' ? -Math.cos(a) : Math.sin(a)
+      return .84 + .55 * crest + (crest > .53 && crest < .83 ? .21 : 0)
+    }, .5)
+    revolve(profile, count, point, (last, rim, [along, radius, ink], [from, base]) => {
+      if (!ink) return
+      const flat = along === from
+      const endLight = axis === 'y' ? (base > radius ? 1.36 : .52) : 1
       // A flat cap has one colour. Triangulate its outline directly.
-      if (ink && flat && (!previous[1] || !radius)) {
-        face(ink, radius ? rim : last, endLight)
-      } else if (ink) for (let i = 0; i < count; i++) {
-        const j = (i + 1) % count
-        const a = (i + .5) * TAU / count
-        const crest = axis === 'y' ? -Math.cos(a) : Math.sin(a)
-        // A painted sun glint would rotate with the driving wheels.
-        const shade = rolling || flat ? endLight
-          : .84 + .55 * crest + (crest > .53 && crest < .83 ? .21 : 0)
-        if (!previous[1]) face(ink, [last[i], rim[i], rim[j]], shade)
-        else if (!radius) face(ink, [last[i], last[j], rim[i]], shade)
-        else face(ink, [last[i], last[j], rim[j], rim[i]], shade)
-      }
-      last = rim
-    }
+      if (flat && (!base || !radius)) face(ink, radius ? rim : last, endLight)
+      else if (flat || rolling) band(ink, last, rim, endLight)
+      else band(ink, last, rim, 1, 1, light)
+    })
   }
   function mesh(cast = true) {
     const geometry = new BufferGeometry()
@@ -130,5 +142,5 @@ export function metalwork() {
     geometry.computeBoundingBox()
     return surface(geometry, { cast })
   }
-  return { face, panel, box, bar, turn, mesh }
+  return { face, band, panel, box, bar, turn, mesh }
 }

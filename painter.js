@@ -2,11 +2,13 @@ import { smooth, nightfall } from './route.js'
 
 // Every visible surface carries linear vertex pigments. Only Lucas's shadow
 // needs a texture, sampled from his illustrated poses in the depth pass.
-const vertex = `#version 300 es
+const vertexInputs = `#version 300 es
 layout(location=0) in vec3 position;
-layout(location=1) in vec4 paper;
 uniform mat4 modelView;
-uniform mat4 projection;
+uniform mat4 projection;`
+
+const vertex = `${vertexInputs}
+layout(location=1) in vec4 paper;
 uniform vec4 paint;
 uniform vec4 light;
 uniform mat4 shadow;
@@ -23,8 +25,16 @@ void main() {
   color = paint * vec4(paper.rgb * light.rgb + scattered, paper.a);
 }`
 
-const fragment = `#version 300 es
+const display = `#version 300 es
 precision highp float;
+out vec4 pixel;
+
+vec3 sRGB(vec3 c) {
+  return mix(1.055 * pow(c, vec3(1. / 2.4)) - 0.055,
+    c * 12.92, lessThanEqual(c, vec3(0.0031308)));
+}`
+
+const fragment = `${display}
 in vec4 color;
 in vec3 eye;
 uniform vec4 fire;
@@ -35,7 +45,6 @@ uniform float quick;
 uniform float contrast;
 in vec3 shade;
 uniform highp sampler2DShadow shadeMap;
-out vec4 pixel;
 
 float shadow() {
   vec2 delta = .5 - abs(shade.xy - .5);
@@ -74,11 +83,6 @@ float pool(vec4 bulb, vec3 surface) {
   return gain * gain;
 }
 
-vec3 sRGB(vec3 c) {
-  return mix(1.055 * pow(c, vec3(1. / 2.4)) - 0.055,
-    c * 12.92, lessThanEqual(c, vec3(0.0031308)));
-}
-
 void main() {
   vec4 ink = color;
   // Pools of light are part of the grass, so the logs can occlude them.
@@ -94,32 +98,22 @@ void main() {
 // The skylines and close foliage have their own perspective and painted
 // lighting. Draw into the same canvas with independent depth ranges. Write
 // premultiplied colour directly so a fading skyline still occludes itself.
-const framingVertex = `#version 300 es
-layout(location=0) in vec3 position;
+const framingVertex = `${vertexInputs}
 layout(location=1) in vec3 paper;
-uniform mat4 modelView;
-uniform mat4 projection;
 out vec3 color;
 void main() {
   gl_Position = projection * (modelView * vec4(position, 1.));
   color = paper;
 }`
-const framingFragment = `#version 300 es
-precision highp float;
+const framingFragment = `${display}
 in vec3 color;
 uniform float opacity;
-out vec4 pixel;
 void main() {
-  vec3 ink = mix(1.055 * pow(color, vec3(1. / 2.4)) - .055,
-    color * 12.92, lessThanEqual(color, vec3(.0031308)));
-  pixel = vec4(ink * opacity, opacity);
+  pixel = vec4(sRGB(color) * opacity, opacity);
 }`
 
-const caster = `#version 300 es
-layout(location=0) in vec3 position;
+const caster = `${vertexInputs}
 layout(location=2) in vec2 uv;
-uniform mat4 modelView;
-uniform mat4 projection;
 uniform vec4 frame;
 out vec2 coord;
 void main() {
@@ -136,13 +130,18 @@ void main() {
   if (cut > 0. && texture(art, coord).a < .47) discard;
 }`
 
-function shadowBuffer(gl, size) {
+function clampedTexture(gl, depthSize) {
   const map = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, map)
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size)
+  if (depthSize) gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, depthSize, depthSize)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, depthSize ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR)
+  return map
+}
+
+function shadowBuffer(gl, size) {
+  const map = clampedTexture(gl, size)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL)
@@ -159,25 +158,20 @@ function shadowBuffer(gl, size) {
   return { map, buffer, size }
 }
 
-function linkProgram(gl, vertex, fragment) {
-  const program = gl.createProgram()
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-    const shader = gl.createShader(type)
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
-    gl.deleteShader(shader)
-  }
-  gl.linkProgram(program)
-  return program
-}
-
+const passes = [[framingVertex, framingFragment], [caster, silhouette], [vertex, fragment]]
 function linkPrograms(gl) {
-  return [
-    linkProgram(gl, framingVertex, framingFragment),
-    linkProgram(gl, caster, silhouette),
-    linkProgram(gl, vertex, fragment)
-  ]
+  return passes.map(([vertex, fragment]) => {
+    const program = gl.createProgram()
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type)
+      gl.shaderSource(shader, source)
+      gl.compileShader(shader)
+      gl.attachShader(program, shader)
+      gl.deleteShader(shader)
+    }
+    gl.linkProgram(program)
+    return program
+  })
 }
 
 // Start all three links while the terrain and opening models load. Asking
@@ -218,14 +212,13 @@ export function createPainter({ context: gl, programs }, repaint) {
   const casters = []
   let paper, sun, framing, depth, draft, meshes, portrait, currentScale, width, height
 
-  function init() {
+  function init(linked) {
     meshes = new WeakMap()
     portrait = null
     depth = shadowBuffer(gl, 1536)
     draft = null
     // Restoring a lost context requires fresh programs.
-    const linked = programs ?? linkPrograms(gl)
-    programs = null
+    linked ??= linkPrograms(gl)
     framing = uniforms(gl, linked[0])
     sun = uniforms(gl, linked[1])
     paper = uniforms(gl, linked[2])
@@ -240,8 +233,7 @@ export function createPainter({ context: gl, programs }, repaint) {
   }
 
   function upload(geometry) {
-    const { attributes, index } = geometry
-    const { position, color, uv } = attributes
+    const { attributes: { position, color, uv }, index } = geometry
     const vao = gl.createVertexArray()
     gl.bindVertexArray(vao)
     function attribute(data, slot, type) {
@@ -263,35 +255,28 @@ export function createPainter({ context: gl, programs }, repaint) {
     return data
   }
 
-  function illustration(image) {
+  function illustration({ image, cell }) {
     if (!portrait) {
-      portrait = gl.createTexture()
-      gl.bindTexture(gl.TEXTURE_2D, portrait)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      portrait = clampedTexture(gl)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, image)
       gl.generateMipmap(gl.TEXTURE_2D)
     } else gl.bindTexture(gl.TEXTURE_2D, portrait)
+    gl.uniform4f(sun.frame, cell % 13 / 13, Math.floor(cell / 13) / 3, 1 / 13, 1 / 3)
   }
 
   const transform = new Float32Array(16)
   const white = { r: 1, g: 1, b: 1 }
   function draw({ geometry, style, modelViewMatrix }, uniforms) {
-    const { color = white, opacity = 1, image, alphaTest = 0 } = style
+    const { color = white, opacity = 1, alphaTest = 0 } = style
     const data = meshes.get(geometry) || upload(geometry)
     gl.bindVertexArray(data.vao)
-    const { position } = geometry.attributes
+    const { attributes: { position }, index } = geometry
     if (position.version !== data.version) {
       gl.bindBuffer(gl.ARRAY_BUFFER, data.buffer)
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, position.array)
       data.version = position.version
     }
-    if (image) {
-      illustration(image)
-      const { cell } = style
-      gl.uniform4f(sun.frame, cell % 13 / 13, Math.floor(cell / 13) / 3, 1 / 13, 1 / 3)
-    }
+    if (style.image) illustration(style)
     transform.set(modelViewMatrix.elements)
     gl.uniformMatrix4fv(uniforms.modelView, false, transform)
     if (uniforms === paper && (color !== paper.color || opacity !== paper.opacity)) {
@@ -305,11 +290,8 @@ export function createPainter({ context: gl, programs }, repaint) {
       uniforms.alphaTest = alphaTest
     }
     const runs = uniforms === sun ? style.castRanges : style.drawRanges
-    if (!runs) {
-      gl.drawElements(gl.TRIANGLES, geometry.index.count, data.type, 0)
-      return
-    }
-    const bytes = geometry.index.array.BYTES_PER_ELEMENT
+    if (!runs) return gl.drawElements(gl.TRIANGLES, index.count, data.type, 0)
+    const bytes = index.array.BYTES_PER_ELEMENT
     for (let i = 0; i < runs.length; i += 2) {
       const start = runs[i]
       gl.drawElements(gl.TRIANGLES, runs[i + 1] - start, data.type, start * bytes)
@@ -452,7 +434,7 @@ export function createPainter({ context: gl, programs }, repaint) {
     setScale(1)
   }
 
-  init()
+  init(programs)
   canvas.style.transformOrigin = 'top left'
   canvas.addEventListener('webglcontextrestored', () => {
     paper = null

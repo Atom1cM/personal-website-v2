@@ -1,20 +1,22 @@
 import { last, select } from './address.js'
-import { lerp, smooth, solarAngle, nightfall, texas } from './route.js'
+import { lerp, smooth, smoothBand, solarAngle, nightfall, texas } from './route.js'
 
 export function createSky(schedule) {
   const skyline = select('.skyline')
   const peaks = select('.spires')
   const divide = select('.divide')
   const timber = select('.timberline')
-  const noonSky = select('.day')
-  const afternoonSky = select('.afternoon')
   const pennant = select('.pennant')
   const crest = peaks.querySelector('img')
   crest.onload = crest.onerror = schedule
-  const twilight = select('.twilight')
   const duskSky = select('.dusk')
   const afterglow = select('.afterglow')
   const night = select('.night')
+  // Each painting fades in over the previous one as the walk progresses.
+  const paintings = [
+    [select('.day'), 0, 1.85], [select('.afternoon'), 3.93, 5.03], [select('.twilight'), 4.95, 5.62],
+    [duskSky, 5.28, 6.02], [afterglow, 6.05, 6.54], [night, 6.42, 6.92]
+  ]
   const weatherLayer = select('.weather')
   const hills = select('.foothills')
   const cloud = select('.cloud')
@@ -79,7 +81,7 @@ export function createSky(schedule) {
       const radius = toolbar.size * scale / 2
       // At high zoom there is no vertical space below the controls.
       // Fit the three midday stops into the actual gap between the tickets.
-      const midday = short ? smooth(position, 1.25, 2) * (1 - smooth(position, 4, 4.75)) : 0
+      const midday = short ? smoothBand(position, 1.25, 2, 4, 4.75) : 0
       if (midday) {
         const middle = (toolbar.left + toolbar.right) / 2
         const step = Math.min(width * .04, Math.max(0, middle - toolbar.left - radius - 3))
@@ -108,9 +110,6 @@ export function createSky(schedule) {
   const flight = [.171, .182, .157, .19, .806, .825, .83, .832]
   const lowFlight = [.52, .478, .192, .232, .72, .555, .85, .808]
   function weather(position, width, height, small, { arc, horizon }) {
-    // Stop the cloud and wing animations once their fade is complete.
-    if (weatherLayer.hidden !== (position >= 6)) weatherLayer.hidden = position >= 6
-    if (weatherLayer.hidden) return
     const x = onArc(small ? lowFlight : flight, position)
     const y = small ? .45 - .195 * arc : .164 + .017 * arc
     const place = (node, across, top) => {
@@ -135,8 +134,6 @@ export function createSky(schedule) {
   const traverse = [0, -.104, -.192, -.173, .173, .241, .25, .25]
   const altitude = [0, .053, .056, .048, .052, .042, .045, .045]
   function ranges(position, width, height, small, { pan, horizon, arc }, afternoon) {
-    if (skyline.hidden !== (position >= 6)) skyline.hidden = position >= 6
-    if (skyline.hidden) return
     const near = ease(position / 5.8)
     const east = onArc(traverse, position)
     pan *= .65 + .35 * smooth(position, .06, .395)
@@ -191,17 +188,16 @@ export function createSky(schedule) {
     const { horizon } = camera
     const vista = smooth(position, 6.24, small ? 6.6 : 6.66)
     const rise = horizon * (39 + 16 * vista)
-    weather(position, width, height, small, camera)
     moveSun(position, width, height, small)
+    for (const [layer, start, end] of paintings) layer.style.opacity = smooth(position, start, end)
     const afternoon = smooth(position, 4.28, 5.58)
-    const dark = smooth(position, 6.42, 6.92)
-    noonSky.style.opacity = ease(position / 1.85)
-    afternoonSky.style.opacity = smooth(position, 3.93, 5.03)
-    twilight.style.opacity = smooth(position, 4.95, 5.62)
-    duskSky.style.opacity = smooth(position, 5.28, 6.02)
-    afterglow.style.opacity = smooth(position, 6.05, 6.54)
-    night.style.opacity = dark
-    ranges(position, width, height, small, camera, afternoon)
+    // Stop the cloud, wing and flag animations once their fades are complete.
+    const hidden = position >= 6
+    if (weatherLayer.hidden !== hidden || skyline.hidden !== hidden) weatherLayer.hidden = skyline.hidden = hidden
+    if (!hidden) {
+      weather(position, width, height, small, camera)
+      ranges(position, width, height, small, camera, afternoon)
+    }
     hills.style.opacity = .99 * afternoon * (1 - smooth(position, 6.17, 6.55))
     hills.style.transform = `translate3d(-50%,${vista * 50 - rise * 3.2}%,0)`
   }

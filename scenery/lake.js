@@ -1,8 +1,15 @@
-import { Group } from 'three'
 import { smooth, TAU } from '../route.js'
-import { animated, craft, group } from './craft.js'
+import { animated, between, circle, craft, group } from './craft.js'
 
 const straw = 0xffc566, linen = 0xffefc5, bronze = 0x873e26
+const sides = [-1, 1]
+
+// A strip between two cross sections narrows to a triangle at a pointed end.
+function strip(a, b, i, j = i + 1) {
+  if (a.length === 1) return [a[0], b[i], b[j]]
+  if (b.length === 1) return [a[i], b[0], a[j]]
+  return [a[i], b[i], b[j], a[j]]
+}
 
 // Heights and radii of the inflated gores, from the mouth to the crown.
 const envelope = [
@@ -56,7 +63,7 @@ function bands(name, gore, u, sun) {
 // cut edge, even where a diagonal runs across a fold in the silk.
 function splitPanel(polygon, left, right) {
   const low = [], high = []
-  let previous = polygon[polygon.length - 1]
+  let previous = polygon.at(-1)
   const distance = ([u, y]) => {
     const d = y - (left + (right - left) * u)
     return Math.abs(d) < 1e-9 ? 0 : d
@@ -65,8 +72,7 @@ function splitPanel(polygon, left, right) {
   for (const vertex of polygon) {
     const after = distance(vertex)
     if (before * after < 0) {
-      const t = before / (before - after)
-      const cut = [previous[0] + t * (vertex[0] - previous[0]), previous[1] + t * (vertex[1] - previous[1])]
+      const cut = between(previous, vertex, before / (before - after))
       low.push(cut)
       high.push(cut)
     }
@@ -103,11 +109,7 @@ function silk(g, name) {
         for (let row = 0; row < left.length && cloth.length >= 3; row++) {
           const [l, ink] = left[row], [m] = right[row]
           if (Math.max(l, m) <= y) continue
-          if (Math.min(l, m) >= h) {
-            g.face(ink, cloth.map(surface), shade(y), shade(h))
-            break
-          }
-          const [lower, upper] = splitPanel(cloth, l, m)
+          const [lower, upper] = Math.min(l, m) >= h ? [cloth, []] : splitPanel(cloth, l, m)
           if (lower.length >= 3) g.face(ink, lower.map(surface), shade(y), shade(h))
           cloth = upper
         }
@@ -127,22 +129,21 @@ function silk(g, name) {
 
 function basket(g) {
   const corners = [[-.82, 1], [.82, 1], [1, .76], [1, -.76], [.82, -1], [-.82, -1], [-1, -.76], [-1, .76]]
+  const courses = [[0, 1], [.1, 1, bronze], [.105, 1.1, 0x5c2c20], [.116, 1.1, 0xcc742e],
+    [.124, 1.04, straw], [.124, .86, 0xffdf98], [.1, .86, 0x803d22]]
   const point = (i, u, y, scale = 1) => {
     const [x, z] = corners[i], [a, b] = corners[(i + 1) % 8]
     return [(x + (a - x) * u) * (.066 + .1 * y) * scale, y, (z + (b - z) * u) * (.052 + .08 * y) * scale]
   }
-  g.face(0x522e24, corners.map((_, i) => point(i, 0, 0)))
-  g.face(0x512924, corners.map((_, i) => point(i, 0, .1)))
+  const ribs = corners.map((_, i) => courses.map(([y, scale]) => point(i, 0, y, scale)))
+  g.face(0x522e24, ribs.map(rib => rib[0]))
+  g.face(0x512924, ribs.map(rib => rib[1]))
   for (let i = 0; i < 8; i++) {
     const shade = [1, .77, .6, .55, .6, .73, .96, 1.14][i]
-    const course = (ink, y, h, low, high) => g.face(ink, [point(i, 0, y, low), point(i, 1, y, low),
-      point(i, 1, h, high), point(i, 0, h, high)], .8 * shade, shade)
-    course(bronze, 0, .1, 1, 1)
-    course(0x5c2c20, .1, .105, 1, 1.1)
-    course(0xcc742e, .105, .116, 1.1, 1.1)
-    course(straw, .116, .124, 1.1, 1.04)
-    course(0xffdf98, .124, .124, 1.04, .86)
-    course(0x803d22, .124, .1, .86, .86)
+    const left = ribs[i], right = ribs[(i + 1) % 8]
+    for (let j = 1; j < courses.length; j++) {
+      g.face(courses[j][2], strip(left, right, j - 1), .8 * shade, shade)
+    }
     if (i % 2) continue
     const n = i % 4 === 0 ? 8 : 6
     for (let row = 0; row < 6; row++) {
@@ -158,8 +159,8 @@ function basket(g) {
   }
 
   // Wicker corner stays, doubled suspension cords and the little burner.
-  for (const side of [-1, 1]) {
-    for (const end of [-1, 1]) {
+  for (const side of sides) {
+    for (const end of sides) {
       const start = [.054 * side, .12, .042 * end]
       g.rod(0x75432e, start, [.064 * side, .239, .043 * end], .006, .005, 6)
       g.rod(0xd08c46, start, [.035 * side, .239, .067 * end], .0027, .0024, 5)
@@ -183,62 +184,53 @@ function balloon(name) {
 
 // A run of elliptical sections along the length of a bird. Zero radii
 // close the tips of tails and bills without pinching the broad shoulders.
-function plumage(g, ink, profile, sides = 12, chin) {
-  let last, lastWidth
-  for (const [x, y, height, width, color = ink] of profile) {
-    const row = []
-    for (let i = 0; i < sides; i++) {
-      const a = i * TAU / sides
-      row.push([x, y + height * Math.cos(a), width * Math.sin(a)])
-    }
-    if (last) for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides
-      const a = (i + .5) * TAU / sides
-      const light = .89 + .45 * Math.cos(a) + .13 * Math.sin(a)
-      const face = !lastWidth ? [last[0], row[i], row[j]]
-        : !width ? [last[i], last[j], row[0]] : [last[i], last[j], row[j], row[i]]
-      g.face(chin && Math.cos(a) < 0 ? chin : color, face, 1.06 * light, .94 * light)
-    }
+function plumage(g, ink, profile, count = 12, chin) {
+  const light = circle(count, a => .89 + .45 * Math.cos(a) + .13 * Math.sin(a), .5)
+  const paint = chin ? circle(count, a => Math.cos(a) < 0 ? chin : ink, .5) : ink
+  let last
+  for (const [x, y, height, width, color = paint] of profile) {
+    const row = width ? circle(count, a => [x, y + height * Math.cos(a), width * Math.sin(a)]) : [[x, y, 0]]
+    if (last?.length === 1) for (let i = 0; i < count; i++) {
+      g.face(Array.isArray(color) ? color[i] : color, strip(last, row, i, (i + 1) % count), 1.06 * light[i], .94 * light[i])
+    } else if (last) g.band(color, last, width ? row : row[0], 1.06, .94, light)
     last = row
-    lastWidth = width
+  }
+}
+
+function mirrored(sections, outline, join) {
+  for (const side of sides) {
+    let last
+    for (const section of sections) {
+      const row = outline(side, ...section)
+      if (last) join(last, row)
+      last = row
+    }
   }
 }
 
 // A wing's cream edging, flight feathers and blue speculum are folded
 // around its own curved leading edge, on both sides of the body.
 function wings(g, sections, stripes) {
-  for (const side of [-1, 1]) {
-    let last
-    for (const [x, low, high, root, bow, top = root] of sections) {
-      const row = stripes.map(([v]) => [x, low + v * (high - low), side * (root + (top - root) * v + bow * Math.sin(v * Math.PI))])
-      if (last) for (let i = 1; i < stripes.length; i++) {
-        const a = last[i - 1], b = row[i - 1], c = row[i], d = last[i]
-        const face = a[1] === d[1] ? [a, b, c] : b[1] === c[1] ? [a, b, d] : [a, b, c, d]
-        g.face(stripes[i][1], face, .74, i === stripes.length - 1 ? 1.35 : 1.12)
-      }
-      if (last) {
-        const inset = ([x, y, z]) => [x, y + .007, z * .7]
-        g.face(stripes[1][1], [inset(last[0]), inset(row[0]), row[0], last[0]], .47, .76)
-      }
-      last = row
+  const outline = (side, x, low, high, root, bow, top = root) => low === high ? [[x, low, side * root]]
+    : stripes.map(([v]) => [x, low + v * (high - low), side * (root + (top - root) * v + bow * Math.sin(v * Math.PI))])
+  const inset = ([x, y, z]) => [x, y + .007, z * .7]
+  mirrored(sections, outline, (a, b) => {
+    for (let i = 1; i < stripes.length; i++) {
+      g.face(stripes[i][1], strip(a, b, i - 1), .74, i === stripes.length - 1 ? 1.35 : 1.12)
     }
-  }
+    g.face(stripes[1][1], [inset(a[0]), inset(b[0]), b[0], a[0]], .47, .76)
+  })
 }
 
 // Curved cheek markings, following the contour on each side of the head.
 function stripe(g, ink, sections) {
-  for (const side of [-1, 1]) {
-    let last
-    for (const [x, y, z, width, slope = 0] of sections) {
-      const edge = [[x, y - width, side * (z + slope)], [x, y + width, side * (z - slope)]]
-      if (last) g.face(ink, [last[0], edge[0], edge[1], last[1]], .84, 1.2)
-      last = edge
-    }
-  }
+  const edge = (side, x, y, z, width, slope = 0) =>
+    [[x, y - width, side * (z + slope)], [x, y + width, side * (z - slope)]]
+  mirrored(sections, edge, (a, b) => g.face(ink, strip(a, b, 0), .84, 1.2))
 }
 
 function eyes(g, x, y, z, r) {
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     g.turn('z', x, y, z * side, [
       [-.6 * r * side, r], [.06 * r * side, r, 0x62351d],
       [.14 * r * side, .89 * r, 0xffda81], [.28 * r * side, .78 * r, 0x351c1c],
@@ -253,7 +245,7 @@ function bill(g, x, y, size) {
     [x + a * size, y + b * size, ry * size, rz * size]), 8)
   shape(0xc6561a, [[0, .02, 0, 0], [.25, -.04, .106, .34], [.67, -.092, .1, .276], [.92, -.043, .072, .19], [1, .028, 0, 0]])
   shape(0xffaa27, [[0, .083, 0, 0], [.23, .099, .144, .33], [.6, .039, .092, .34], [.94, .058, .076, .2], [1.02, .095, 0, 0]])
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     g.oval(0x833924, [x + .54 * size, y + .124 * size, .218 * size * side], [.047 * size, .022 * size, .032 * size], 6, 3, -.17)
   }
 }
@@ -338,7 +330,7 @@ function duckling(tuft) {
   ])
   eyes(g, .151, y + .014, .1, .033)
   bill(g, .176, y - .038, .126)
-  if (!tuft) for (const side of [-1, 1]) {
+  if (!tuft) for (const side of sides) {
     const z = .053 * side
     g.rod(0xe57921, [-.064, -.082, z], [-.139, -.126, z], .012, .009, 5)
     g.face(0xff971b, [[-.129, -.114, z], [-.202, -.127, z - .031], [-.188, -.144, z], [-.212, -.133, z + .037]], .69, 1.23)
@@ -375,7 +367,6 @@ function wake(g, x, z, size, duck) {
 }
 
 function ducks() {
-  const family = new Group()
   const g = craft()
   drake(g)
   wake(g, .55, 0, 1, true)
@@ -383,7 +374,7 @@ function ducks() {
   wake(g, -.957, .053, .449, false)
   const head = drakeHead(), middle = duckling(true), rear = duckling(false)
   head.position.set(.822, .434, 0)
-  family.add(g.mesh(false), head, middle, rear)
+  const family = group(g.mesh(false), head, middle, rear)
   const root = group(family)
   root.userData.duration = 3.2
   return animated(root, seconds => {
@@ -410,32 +401,32 @@ const barn = 0xbc3c26, oxblood = 0x702922, jamb = 0xffdf9a
 const slate = 0x234950, copper = 0x56847d, timber = 0x83422d
 
 function boathouseRoof(g) {
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const edge = side * .456
     // Vertical mitres at the ridge let the two slopes share one crisp peak.
-    const strip = (ink, y, thickness, z, depth) => {
+    const slope = (ink, y, thickness, z, depth) => {
       const h = thickness / 2
       const rim = v => [[0, y + h, v], [edge, y + h - .456, v], [edge, y - h - .456, v], [0, y - h, v]]
       const front = rim(z + depth / 2), back = rim(z - depth / 2)
       g.face(ink, front, 1.12, .87)
       g.face(ink, back, .74, .56)
       const light = side > 0 ? 1.01 : 1.34
-      g.face(ink, [front[0], back[0], back[1], front[1]], light, light * .82)
-      g.face(ink, [front[1], back[1], back[2], front[2]], .71)
-      g.face(ink, [front[2], back[2], back[3], front[3]], .45)
+      g.face(ink, strip(front, back, 0), light, light * .82)
+      g.face(ink, strip(front, back, 1), .71)
+      g.face(ink, strip(front, back, 2), .45)
     }
-    strip(0x192f33, .887, .064, 0, 1.294)
+    slope(0x192f33, .887, .064, 0, 1.294)
     for (let j = 0; j < 10; j++) {
       const z = -.647 + .1294 * j
-      strip(j % 3 ? slate : 0x2a5558, .901, .045, z + .0647, .127)
-      strip(copper, .925, .019, z, .012)
+      slope(j % 3 ? slate : 0x2a5558, .901, .045, z + .0647, .127)
+      slope(copper, .925, .019, z, .012)
     }
     g.beam(0x173a40, [edge, .437, -.655], [edge, .437, .655], .031, .052)
     g.beam(0x5d9187, [edge, .464, -.66], [edge, .464, .66], .036, .012)
-    for (const end of [-1, 1]) {
-      strip(oxblood, .864, .09, end * .644, .038)
-      strip(jamb, .896, .062, end * .661, .031)
-      strip(linen, .92, .017, end * .673, .014)
+    for (const end of sides) {
+      slope(oxblood, .864, .09, end * .644, .038)
+      slope(jamb, .896, .062, end * .661, .031)
+      slope(linen, .92, .017, end * .673, .014)
     }
   }
   g.beam(0x789383, [0, .918, -.667], [0, .918, .667], .044, .044, Math.PI / 4)
@@ -468,41 +459,36 @@ function roundWindow(g) {
 function lifeRing(g) {
   const x = .267, y = .29
   g.rod(0xcca05a, [x, y + .057, .631], [x, .404, .615], .004)
-  const point = (i, j) => {
-    const a = i * TAU / 24, b = j * TAU / 8
+  const ring = circle(24, a => circle(8, b => {
     const r = .055 + Math.cos(b) * .018
     return [x + Math.cos(a) * r, y + Math.sin(a) * r, .641 + Math.sin(b) * .018]
-  }
-  for (let i = 0; i < 24; i++) {
+  }))
+  const light = circle(8, b => .84 + .41 * Math.sin(b), .5)
+  ring.forEach((row, i) => {
+    const next = ring[(i + 1) % ring.length]
     const ink = i % 6 === 2 || i % 6 === 3 ? linen : 0xf05524
-    for (let j = 0; j < 8; j++) {
-      const light = .84 + .41 * Math.sin((j + .5) * TAU / 8)
-      g.face(ink, [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)], light, light * 1.08)
-    }
-  }
+    light.forEach((k, j) => g.face(ink, strip(row, next, j, (j + 1) % 8), k, k * 1.08))
+  })
 }
 
 function boathouseWalls(g) {
   // Leave the boat bay open all the way to the shadowed rear wall.
   g.box(0x241d24, -.37, .37, .008, .492, -.593, -.55)
   g.panel(0x122c36, -.342, .342, .009, .466, -.543, 1.06, .52)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const a = side === -1 ? -.379 : .337
     g.box(oxblood, a, a + .042, .075, .49, -.59, .589)
+    const board = (ink, x, w, y, h, back, front) => g.box(ink, side * x - w, side * x + w, y, h, back, front)
     const inner = (y, z) => [side * .335, y, z]
     g.face(0x162f39, [inner(.003, -.56), inner(.003, .557), inner(.48, .557), inner(.48, -.56)], 1, .61)
     for (let i = 0; i < 12; i++) {
       const z = -.589 + i * .098
-      g.box(i % 3 === 1 ? 0xaf3729 : barn, side * .383 - .005, side * .383 + .005, .097, .483, z, z + .096)
+      board(i % 3 === 1 ? 0xaf3729 : barn, .383, .005, .097, .483, z, z + .096)
     }
-    for (const z of [-.564, -.238, .14, .538]) {
-      g.box(0x2c2830, side * .321 - .022, side * .321 + .022, .004, .458, z - .018, z + .018)
-    }
-    for (const z of [-.567, .563]) {
-      g.box(jamb, side * .381 - .017, side * .381 + .017, .081, .5, z - .028, z + .028)
-    }
-    g.box(0x803724, .367 * side - .04, .367 * side + .04, .057, .108, -.606, .598)
-    g.box(0xc07643, .372 * side - .039, .372 * side + .039, .09, .105, -.611, .601)
+    for (const z of [-.564, -.238, .14, .538]) board(0x2c2830, .321, .022, .004, .458, z - .018, z + .018)
+    for (const z of [-.567, .563]) board(jamb, .381, .017, .081, .5, z - .028, z + .028)
+    board(0x803724, .367, .04, .057, .108, -.606, .598)
+    board(0xc07643, .372, .039, .09, .105, -.611, .601)
     for (const z of [-.454, .051]) {
       const glass = (v, h, layer = 0) => [(.397 + layer) * side, h, z + v]
       g.face(0x497784, [glass(0, .233), glass(.417, .233), glass(.417, .438), glass(0, .438)], .47, 1.33)
@@ -524,7 +510,7 @@ function boathouseWalls(g) {
   g.box(linen, -.301, .191, .415, .447, .596, .644)
   g.box(0xa6562d, -.391, .391, .455, .492, .578, .623)
   g.box(jamb, -.379, .379, .466, .481, .604, .633)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     g.face(oxblood, [[-.382, .478, .583 * side], [.382, .478, .583 * side], [0, .876, .583 * side]])
     for (let i = 0; i < 7; i++) {
       const r = .383 - i * .055, y = .484 + i * .055, z = .597 * side
@@ -541,19 +527,12 @@ function rowboat(g) {
     [-.142, .073, -.008, .069], [-.075, .07, -.019, .073],
     [.001, .079, .008, .063], [.052, .105, .049, .037], [.084, .143, .115, 0]]
   const planks = [0x6a2921, 0xdc7325, straw, linen, 0x904824]
-  for (const side of [-1, 1]) {
-    let last
-    for (const [x, rim, keel, width] of frames) {
-      const point = (w, h) => [x, h, .525 + side * width * w]
-      const row = width ? [point(0, keel), point(.75, .64 * keel + .36 * rim), point(1, rim - .011),
-        point(1, rim), point(.83, rim), point(0, keel + .01)] : Array(6).fill(point(0, rim))
-      if (last) for (let i = 1; i < row.length; i++) {
-        const a = last[i - 1], b = row[i - 1], c = row[i], d = last[i]
-        g.face(planks[i - 1], a === d ? [a, b, c] : b === c ? [a, b, d] : [a, b, c, d], .66, 1.19)
-      }
-      last = row
-    }
+  const frame = (side, x, rim, keel, width) => {
+    const point = (w, h) => [x, h, .525 + side * width * w]
+    return width ? [point(0, keel), point(.75, .64 * keel + .36 * rim), point(1, rim - .011),
+      point(1, rim), point(.83, rim), point(0, keel + .01)] : [point(0, rim)]
   }
+  mirrored(frames, frame, (a, b) => planks.forEach((ink, i) => g.face(ink, strip(a, b, i), .66, 1.19)))
   for (const x of [-.153, -.005]) g.box(0xe89944, x - .016, x + .016, .057, .067, .481, .569)
 }
 
@@ -601,11 +580,10 @@ function boathouse() {
     // Leave a depth gap where these streaks cross the lake's fixed glints.
     glint(water, 0x366779, x + .063, z + .187, width * .74, .084, .006)
   }
-  glint(water, 0xffc15d, -.14, .564, .246, .058, .012)
-  glint(water, 0xec9954, -.115, .664, .154, .041, .012)
-  glint(water, 0xcd6951, .1, .855, .21, .058, .012)
-  glint(water, 0xffd48b, -.487, .716, .149, .043, .012)
-  glint(water, 0xf7d898, .32, .812, .214, .044, .012)
+  for (const mark of [
+    [0xffc15d, -.14, .564, .246, .058], [0xec9954, -.115, .664, .154, .041],
+    [0xcd6951, .1, .855, .21, .058], [0xffd48b, -.487, .716, .149, .043], [0xf7d898, .32, .812, .214, .044]
+  ]) glint(water, ...mark, .012)
   const reflections = water.mesh(false)
   return animated(group(house, reflections), seconds => {
     const t = (seconds % 16) * TAU / 16

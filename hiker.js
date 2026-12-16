@@ -27,27 +27,30 @@ export function createHiker(openingPose, schedule, reduced) {
   const hiker = select('.hiker')
   const shadow = select('.hiker .shadow')
   const figure = select('.figure')
-  const poses = { [openingPose]: select('.pose') }
-  const strips = {}
+  const images = { [openingPose]: select('.pose') }
+  // First three cells in the silhouette strip are the standing portraits.
+  // The walking sets follow in the same order as in prepare-art.py.
+  const offsets = { stride: 3, ascent: 15, sidewalk: 27 }
   for (const name of Object.keys(sources)) {
     if (name === openingPose) continue
-    const standing = ['hello', 'walk', 'summit'].includes(name)
     const image = new Image()
-    image.className = standing ? 'pose' : 'stride ' + name
+    image.className = name in offsets ? 'stride ' + name : 'pose'
     image.alt = ''
     image.hidden = true
     figure.append(image)
-    if (standing) poses[name] = image
-    else strips[name] = image
+    images[name] = image
   }
-  const welcome = makeWelcome(figure, poses, reduced, select('#map'))
+  const portraits = [images.hello, images.walk, images.summit]
+  const welcome = makeWelcome(figure, images, reduced, select('#map'))
   function request(name) {
-    const image = poses[name] || strips[name]
+    const image = images[name]
     if (!image.src) image.src = sources[name]
+    return image
   }
   // Keep each decoded pose in the page so a new direction never resets
   // an image URL. Preserve the last drawn pose while waiting for another.
-  for (const [name, image] of Object.entries(poses)) {
+  for (const [name, image] of Object.entries(images)) {
+    if (name in offsets) continue
     let retried = false
     image.onload = schedule
     image.onerror = () => {
@@ -76,9 +79,6 @@ export function createHiker(openingPose, schedule, reduced) {
   let uphill = true
   let cycle, sampled, spare
   let current, sheet, scale, originX, originY
-  // First three cells in the silhouette strip are the standing portraits.
-  // The walking sets follow in the same order as in prepare-art.py.
-  const offsets = { stride: 3, ascent: 15, sidewalk: 27 }
   const boots = [0, 5, 5, 4, 0, 1]
   function step(position, previous) {
     const index = Math.round(position)
@@ -89,40 +89,38 @@ export function createHiker(openingPose, schedule, reduced) {
     const along = Math.abs(position - index) > .035
     const side = direction(point)
     const climbing = !side && uphill
-    const name = along ? (climbing ? 'summit' : 'walk')
-      : index === 0 ? 'hello' : index === last ? 'summit' : 'walk'
-    const gait = side ? 'sidewalk' : climbing ? 'ascent' : 'stride'
-    if (!poses[name].src) request(name)
-    const standing = ready(poses[name]) ? poses[name] : [poses.walk, poses.hello, poses.summit].find(ready)
+    const pose = request(along ? (climbing ? 'summit' : 'walk')
+      : index === 0 ? 'hello' : index === last ? 'summit' : 'walk')
+    const standing = ready(pose) ? pose : [images.walk, images.hello, images.summit].find(ready)
     if (standing !== current) {
-      for (const layer of Object.values(poses)) layer.hidden = layer !== standing
+      for (const layer of portraits) layer.hidden = layer !== standing
       current = standing
     }
     // The map or a second keypress can redraw the same point mid-step.
     // Keep the planted foot and facing until the camera moves again.
-    const walking = !document.hidden && !reduced.matches && !Number.isInteger(position)
-      && ready(strips[gait]) && (moved || sheet === strips[gait])
-    const hideShadow = !standing && !walking
+    const gait = side ? 'sidewalk' : climbing ? 'ascent' : 'stride'
+    const strip = images[gait]
+    const active = !document.hidden && !reduced.matches && !Number.isInteger(position)
+      && ready(strip) && (moved || sheet === strip) ? strip : null
+    const hideShadow = !standing && !active
     if (shadow.hidden !== hideShadow) shadow.hidden = hideShadow
     // A slow connection may leave the previous portrait in this landscape.
-    const alt = walking ? 'Lucas walking along the trail' : along ? 'Lucas on the trail'
-      : index === 0 && current !== poses.hello ? 'Lucas at the trailhead beside a squirrel on a stump'
-      : index === last && current !== poses.summit ? 'Lucas by a red flag and a gull beside the Golden Gate Bridge at night'
+    const alt = active ? 'Lucas walking along the trail' : along ? 'Lucas on the trail'
+      : index === 0 && current !== images.hello ? 'Lucas at the trailhead beside a squirrel on a stump'
+      : index === last && current !== images.summit ? 'Lucas by a red flag and a gull beside the Golden Gate Bridge at night'
       : descriptions[index]
     if (current && current.alt !== alt) current.alt = alt
-    const active = walking ? strips[gait] : null
     if (sheet !== active) {
       if (sheet) sheet.hidden = true
       if (active) active.hidden = false
       sheet = active
-      figure.classList.toggle('walking', walking)
+      figure.classList.toggle('walking', Boolean(active))
     }
-    welcome(!walking && position === index ? index : -1)
-    if (!walking) {
+    welcome(!active && position === index ? index : -1)
+    if (!active) {
       sampled = null
       if (figure.style.transform) figure.style.transform = ''
-      const cell = !current ? -1 : current === poses.hello ? 0 : current === poses.walk ? 1 : 2
-      return { cell, facing: 1, scale }
+      return { cell: portraits.indexOf(current), facing: 1, scale }
     }
     const facing = side ? (uphill ? side : -side) : 1
     // Play each strip forwards, including on the way down. Eight strides

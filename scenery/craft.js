@@ -1,9 +1,38 @@
 import { Group, Vector3 } from 'three'
-import { metalwork, surface } from '../railway-geometry.js'
-import { TAU } from '../route.js'
+import { circle, metalwork, surface } from '../railway-geometry.js'
 
 export const shift = ([x, y, z], u, v, w) => [x + u, y + v, z + w]
 export const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
+
+export { circle, revolve } from '../railway-geometry.js'
+
+// Clip a polygon at one edge of a drawing, keeping the depth of each fold.
+export function trim(points, axis, edge, sign) {
+  if (points.every(p => (p[axis] - edge) * sign >= 0)) return points
+  const out = []
+  let a = points.at(-1)
+  for (const b of points) {
+    const da = (a[axis] - edge) * sign, db = (b[axis] - edge) * sign
+    if (da * db < 0) out.push(between(a, b, da / (da - db)))
+    if (db >= 0) out.push(b)
+    a = b
+  }
+  return out
+}
+
+// Draw in the original crop, scaling all three axes by its width. Y runs
+// down the sheet, while the oval's tilt stays in world coordinates.
+export function sheet(g, width, height, clip) {
+  const point = ([x, y, z]) => [x / width - .5, (height - y) / width, z / width]
+  return {
+    face(ink, points, low, high) {
+      if (clip) points = clip(points)
+      if (points.length >= 3) g.face(ink, points.map(point), low, high)
+    },
+    rod: (ink, a, b, r, s = r, n = 7) => g.rod(ink, point(a), point(b), r / width, s / width, n),
+    oval: (ink, p, radii, ...rest) => g.oval(ink, point(p), radii.map(r => r / width), ...rest)
+  }
+}
 
 // Repeated trees and reeds share buffers, but each placement gets its own transform and style.
 export function staticModels(builders, cast = true, repeated) {
@@ -29,8 +58,13 @@ export const group = (...parts) => new Group().add(...parts)
 
 // Build in the same linear, vertex-painted palette as the railway. Everything
 // here runs once when a model is made, never during an animation frame.
-const sun = new Vector3(-.53, .81, .26).normalize()
+export const sun = new Vector3(-.53, .81, .26).normalize()
 const shade = normal => .88 + .56 * normal.dot(sun)
+
+// Project the sun into the ring's frame once, then sample each facet centre.
+const ringLight = (sides, u, v, lift = 0) =>
+  circle(sides, a => .88 + .56 * (u * Math.cos(a) + v * Math.sin(a) + lift), .5)
+
 const point = (p, a, x, b, y) => [
   p[0] + a.x * x + b.x * y,
   p[1] + a.y * x + b.y * y,
@@ -56,25 +90,13 @@ export function craft() {
     const basis = frame(from, to)
     if (!basis || (!radius && !endRadius)) return
     const { axis, across, front } = basis
-    const base = [], tip = []
-    for (let i = 0; i < sides; i++) {
-      const angle = TAU * i / sides
-      const u = Math.cos(angle), v = Math.sin(angle)
-      base.push(point(from, across, radius * u, front, radius * v))
-      tip.push(point(to, across, endRadius * u, front, endRadius * v))
-    }
-    if (radius) g.face(ink, base, 1.76 - shade(axis))
-    if (endRadius) g.face(ink, tip, shade(axis))
-    const normal = new Vector3()
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides
-      const mid = TAU * (i + .5) / sides
-      normal.copy(across).multiplyScalar(Math.cos(mid)).addScaledVector(front, Math.sin(mid))
-      const tone = shade(normal)
-      if (!endRadius) g.face(ink, [base[i], base[j], to], tone * .92, tone * 1.12)
-      else if (!radius) g.face(ink, [tip[i], tip[j], from], tone * 1.12, tone * .92)
-      else g.face(ink, [base[i], base[j], tip[j], tip[i]], tone * .92, tone * 1.08)
-    }
+    const ring = (p, r) => r && circle(sides, a => point(p, across, r * Math.cos(a), front, r * Math.sin(a)))
+    const base = ring(from, radius), tip = ring(to, endRadius)
+    if (base) g.face(ink, base, 1.76 - shade(axis))
+    if (tip) g.face(ink, tip, shade(axis))
+    const light = ringLight(sides, across.dot(sun), front.dot(sun))
+    if (base) g.band(ink, base, tip || to, .92, tip ? 1.08 : 1.12, light)
+    else g.band(ink, tip, from, 1.12, .92, light)
   }
 
   function beam(ink, from, to, width, thickness = width, roll = 0) {
@@ -88,10 +110,7 @@ export function craft() {
     ]
     const a = corners(from), b = corners(to)
     const tones = [shade(front), shade(across), 1.76 - shade(front), 1.76 - shade(across)]
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4
-      g.face(ink, [a[i], a[j], b[j], b[i]], tones[i] * .87, tones[i] * 1.1)
-    }
+    g.band(ink, a, b, .87, 1.1, tones)
     g.face(ink, a, 1.76 - shade(axis))
     g.face(ink, b, shade(axis))
   }
@@ -99,25 +118,18 @@ export function craft() {
   function oval(ink, [x, y, z], [rx, ry, rz], sides = 10, rings = 6, tilt = 0) {
     const c = Math.cos(tilt), s = Math.sin(tilt)
     const at = (u, v, w) => [x + u * c - v * s, y + u * s + v * c, z + w]
+    const east = sun.x * c + sun.y * s, up = sun.y * c - sun.x * s
     let last
     for (let j = 0; j <= rings; j++) {
       const lat = Math.PI * (j / rings - .5)
       const h = Math.sin(lat), r = Math.cos(lat)
-      const row = []
-      for (let i = 0; i < sides; i++) {
-        const lon = i * TAU / sides
-        row.push(at(rx * r * Math.cos(lon), ry * h, rz * r * Math.sin(lon)))
-      }
-      if (last) for (let i = 0; i < sides; i++) {
-        const k = (i + 1) % sides
-        const angle = (i + .5) * TAU / sides
-        const mid = lat - Math.PI / (2 * rings)
-        const u = Math.cos(angle) * Math.cos(mid), v = Math.sin(mid)
-        const tone = .88 + .56 * (sun.x * (c * u - s * v) + sun.y * (s * u + c * v)
-          + sun.z * Math.sin(angle) * Math.cos(mid))
-        if (j === 1) g.face(ink, [row[i], row[k], last[0]], tone, tone * .84)
-        else if (j === rings) g.face(ink, [last[i], last[k], row[0]], tone, tone * 1.08)
-        else g.face(ink, [last[i], last[k], row[k], row[i]], tone * .93, tone * 1.07)
+      const row = circle(sides, lon => at(rx * r * Math.cos(lon), ry * h, rz * r * Math.sin(lon)))
+      if (last) {
+        const mid = lat - Math.PI / (2 * rings), width = Math.cos(mid)
+        const light = ringLight(sides, width * east, width * sun.z, Math.sin(mid) * up)
+        if (j === 1) g.band(ink, row, last[0], 1, .84, light)
+        else if (j === rings) g.band(ink, last, row[0], 1, 1.08, light)
+        else g.band(ink, last, row, .93, 1.07, light)
       }
       last = row
     }
@@ -127,7 +139,7 @@ export function craft() {
     const basis = frame(from, to, roll)
     if (!basis) return
     const { across, front } = basis
-    const middle = from.map((v, i) => v + (to[i] - v) * .43)
+    const middle = between(from, to, .43)
     const ridge = point(middle, across, 0, front, bow + width * .15)
     const light = shade(front)
     for (const side of [-1, 1]) {

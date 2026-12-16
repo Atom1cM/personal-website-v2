@@ -1,4 +1,4 @@
-import { seeded } from '../route.js'
+import { lerp, seeded } from '../route.js'
 import { Color, SRGBColorSpace } from 'three'
 import { animated, craft, group } from './craft.js'
 
@@ -6,6 +6,7 @@ import { animated, craft, group } from './craft.js'
 // the left, with little pools of warm light reflected from the city and Gate.
 const brass = 0xf5af51, honey = 0xffd77f, cream = 0xffedb7
 const panes = [brass, 0xe9a157, honey, 0xffcb78, cream, 0x98c9d8]
+const sides = [-1, 1]
 
 function pacific() {
   const g = craft()
@@ -45,17 +46,18 @@ function ripple(g, ink, x, z, width, depth, y, light = 1) {
 function reflections(g) {
   const random = seeded(419)
   const pick = list => list[Math.floor(random() * list.length)]
+  const scale = z => (4.7 - z) / 4.7
   const blue = [0x416586, 0x406582, 0x11334f, 0x10294c, 0x2d6581, 0x6394a6]
   for (let i = 0; i < 560; i++) {
     const z = 2.85 - 11.8 * random() ** 1.75
-    const k = (4.7 - z) / 4.7
+    const k = scale(z)
     const x = 1.2 + (random() - .5) * 9.2 * k
     ripple(g, pick(blue), x, z, (.018 + random() ** 2 * .23) * k, (.012 + random() * .034) * k * k, .0015, .32 + random() * .59)
   }
   const silver = [0x7bc9cb, 0x5598ae, 0x428aa2, 0x90d3d5, 0xbde2d6]
   for (let i = 0; i < 210; i++) {
     const z = 1.8 - 5.3 * random() ** 1.5
-    const k = (4.7 - z) / 4.7
+    const k = scale(z)
     const shift = random() + random() - 1
     const x = -.29 + z * .32 + shift * .45 * k
     ripple(g, pick(silver), x, z, (.023 + random() * .142) * k, (.026 + random() * .04) * k * k, .0023, .97 - .45 * Math.abs(shift))
@@ -70,7 +72,7 @@ function reflections(g) {
       const t = p * reach
       const u = x + (1.19 - x) * t + (random() + random() - 1) * spread * (.48 + p)
       const v = z + (4.5 - z) * t
-      const k = (4.7 - v) / 4.7
+      const k = scale(v)
       const light = (.48 + random() * .62) * (1 - .73 * p) * strength
       ripple(g, pick(inks), u, v, (.03 + random() * .085) * k, (.024 + random() * .05) * k * k, y, light)
     }
@@ -111,34 +113,28 @@ function office(g, random, x, z, width, height, ink, roof) {
   for (let i = 0; i < 4; i++) {
     const [ax, az] = plan[i], [bx, bz] = plan[(i + 1) % 4]
     const at = (t, y, lift) => [ax + (bx - ax) * t, y, az + (bz - az) * t + lift]
-    function panel(paint, a, b, low, high, lift, dim, bright = dim) {
-      g.face(paint, [at(a, low, lift), at(b, low, lift), at(b, high, lift), at(a, high, lift)], dim, bright)
-    }
+    const frame = (a, b, y, h, lift) => [at(a, y, lift), at(b, y, lift), at(b, h, lift), at(a, h, lift)]
     const shade = [1.64, .74, .52, .87][i]
-    panel(ink, 0, 1, -.01, height, 0, .39 * shade, 1.16 * shade)
+    g.face(ink, frame(0, 1, -.01, height, 0), .39 * shade, 1.16 * shade)
     if (i > 1) continue
-    panel(0x7195b7, 0, 1, height - .015, height, .002, .44 * shade, .75 * shade)
-    if (!distant) panel(0x6e93b3, 0, .045, 0, height - .015, .003, .11, .8 * shade)
+    g.face(0x7195b7, frame(0, 1, height - .015, height, .002), .44 * shade, .75 * shade)
+    if (!distant) g.face(0x6e93b3, frame(0, .045, 0, height - .015, .003), .11, .8 * shade)
     const count = Math.max(1, Math.round((bx - ax) / (distant ? .095 : .072)))
     for (let row = 0; row < rows; row++) for (let col = 0; col < count; col++) {
       const chance = random()
       if (chance > (distant ? .17 : .47)) continue
       const a = (col + .28) / count, b = (col + .77) / count
       const y = (row + .29) * pitch, h = y + .37 * pitch
+      const pane = frame(a, b, y, h, .004)
       if (chance < (distant ? .09 : .16)) {
         const light = panes[Math.floor(random() * panes.length)]
         const dim = distant ? .38 : .76 + .4 * random()
         if (!distant) {
-          const frame = (u, v) => [at(a - u, y - v, .004), at(b + u, y - v, .004),
-            at(b + u, h + v, .004), at(a - u, h + v, .004)]
-          const rim = frame(.135 / count, .012), inner = frame(0, 0)
-          for (let k = 0; k < 4; k++) {
-            const n = (k + 1) % 4
-            g.face(0xb78060, [rim[k], rim[n], inner[n], inner[k]], .13 * dim, .82 * dim)
-          }
+          const rim = frame(a - .135 / count, b + .135 / count, y - .012, h + .012, .004)
+          g.band(0xb78060, rim, pane, .13 * dim, .82 * dim)
         }
-        panel(light, a, b, y, h, .004, .71 * dim, 1.25 * dim)
-      } else panel(0x121f40, a, b, y, h, .004, .64 * shade, 1.22 * shade)
+        g.face(light, pane, .71 * dim, 1.25 * dim)
+      } else g.face(0x121f40, pane, .64 * shade, 1.22 * shade)
     }
   }
   g.face(0x516080, plan.map(([u, v]) => [u, height, v]))
@@ -166,7 +162,7 @@ function transamerica(g) {
   const x = 2.02, z = -7.56, peak = 1.375
   const r = y => .23 * (1 - y / peak)
   const tip = [x, peak, z]
-  for (const s of [-1, 1]) {
+  for (const s of sides) {
     const side = [x + s * r(0), 0, z]
     g.face(0x202b50, [[x, 0, z - r(0)], side, tip], .44, .98)
     g.face(s < 0 ? 0x6484a0 : 0x27375c, [side, [x, 0, z + r(0)], tip], .48, 1.42)
@@ -181,7 +177,7 @@ function transamerica(g) {
     g.box(s < 0 ? 0x425f80 : 0x293553, u - .027, u + .027, .49, .825, z - .034, z + .043)
   }
   g.box(0x485f7b, x - .151, x + .151, .788, .838, z - .063, z + .103)
-  g.beam(0x92bdd1, [x - r(.83), .83, z], tip, .009, .009)
+  g.beam(0x92bdd1, [x - r(.83), .83, z], tip, .009)
   g.rod(0xaeccdc, [x, 1.235, z + .024], [x, peak + .018, z], .006, .003, 5)
 }
 
@@ -193,16 +189,15 @@ function salesforce(g) {
   for (let j = 1; j < profile.length; j++) {
     const [y, r] = profile[j - 1], [h, top] = profile[j]
     for (let i = -6; i < 6; i++) {
-      const ink = blues[i + 4] || 0x1a2849
-      g.face(ink, [point(i, y, r), point(i + 1, y, r), point(i + 1, h, top), point(i, h, top)], .54 + y * .5, .54 + h * .5)
+      const strip = (a, ra, b, rb) => [point(i, a, ra), point(i + 1, a, ra), point(i + 1, b, rb), point(i, b, rb)]
+      g.face(blues[i + 4] || 0x1a2849, strip(y, r, h, top), .54 + y * .5, .54 + h * .5)
       if (i < -3 || i > 2) continue
       const radius = v => r + (top - r) * (v - y) / (h - y) + .002
       for (let f = y + .04; f < h; f += .07) {
         const lit = i >= -2 && i < 2 && (Math.floor(f * 14) + i * 3) % 7 === 0
         const low = f - (lit || j >= 5 ? .024 : .008)
         const paint = j >= 5 ? 0x98c4d6 : lit ? honey : 0x1b3250
-        g.face(paint, [point(i, low, radius(low)), point(i + 1, low, radius(low)),
-          point(i + 1, f, radius(f)), point(i, f, radius(f))], .76, 1.14)
+        g.face(paint, strip(low, radius(low), f, radius(f)), .76, 1.14)
       }
     }
   }
@@ -281,11 +276,11 @@ function cottage(g, x, y, z, wide) {
   const r = wide ? .054 : .034
   const a = x - r, b = x + r, near = z + .031, far = z - .031
   g.box(0x203842, a, b, y - .023, y + .012, far, near)
-  g.face(0x496174, [[a - .01, y + .011, near + .008], [b + .01, y + .011, near + .008],
-    [b - .017, y + .032, z], [a + .017, y + .032, z]], .58, 1.1)
-  g.face(0x213347, [[a - .01, y + .011, far - .008], [b + .01, y + .011, far - .008],
-    [b - .017, y + .032, z], [a + .017, y + .032, z]])
-  for (const s of [-1, 1]) {
+  const roof = edge => [[a - .01, y + .011, edge], [b + .01, y + .011, edge],
+    [b - .017, y + .032, z], [a + .017, y + .032, z]]
+  g.face(0x496174, roof(near + .008), .58, 1.1)
+  g.face(0x213347, roof(far - .008))
+  for (const s of sides) {
     const u = x + (r + .01) * s
     g.face(0x2a3b4b, [[u, y + .011, near + .008], [u, y + .011, far - .008], [x + (r - .017) * s, y + .032, z]])
   }
@@ -318,7 +313,7 @@ function island(g) {
         g.face(inks[i], [a, b, d], light * 1.13, light * .76)
         g.face(inks[i], [d, c, b], light * .67, light)
       }
-      const along = (i, t, j) => previous[i][j] * (1 - t) + row[i][j] * t
+      const along = (i, t, j) => lerp(previous[i][j], row[i][j], t)
       g.beam(0x37576c, previous[2], row[2], .005, .006)
       // Small groups of windswept cypresses break the silhouette.
       if (x === 2.22 || x === 2.73 || x === 3.49) {
@@ -351,26 +346,24 @@ function ferry() {
   // Each hull station gives the half-beam and the upsweep of the rail.
   const stations = [[-.096, .022, 0], [-.067, .033, 0], [.043, .032, .002], [.078, .02, .005], [.102, .002, .009]]
   const levels = [[-.002, .77], [.004, .87, 0x102342], [.008, .93, 0xed5834], [.018, .98, 0x336383], [.022, 1, 0xd1ece4]]
-  const hull = (i, l, side) => {
-    const [x, w, rise] = stations[i], [y, scale] = levels[l]
-    return [x * scale, y + rise * l / 4, w * side * scale]
-  }
-  for (let i = 0; i < stations.length; i++) {
-    const end = i === 0 || i === stations.length - 1
+  let last
+  stations.forEach(([x, w, rise], i) => {
+    const bow = i === stations.length - 1
+    const frame = sides.map(s => levels.map(([y, scale], l) => [x * scale, y + rise * l / 4, w * s * scale]))
     for (let l = 1; l < levels.length; l++) {
       const ink = levels[l][2]
-      if (end) g.face(ink, [hull(i, l - 1, -1), hull(i, l - 1, 1), hull(i, l, 1), hull(i, l, -1)], .58, 1.05)
-      if (i) for (const s of [-1, 1]) {
-        g.face(ink, [hull(i - 1, l - 1, s), hull(i, l - 1, s), hull(i, l, s), hull(i - 1, l, s)], .61, i === 4 ? 1.58 : 1.15)
-      }
+      const plank = (a, b) => [a[l - 1], b[l - 1], b[l], a[l]]
+      if (!last || bow) g.face(ink, plank(...frame), .58, 1.05)
+      if (last) frame.forEach((edge, j) => g.face(ink, plank(last[j], edge), .61, bow ? 1.58 : 1.15))
     }
-    if (i) g.face(0x84b4cd, [hull(i - 1, 4, -1), hull(i, 4, -1), hull(i, 4, 1), hull(i - 1, 4, 1)])
-  }
+    if (last) g.face(0x84b4cd, [last[0][4], frame[0][4], frame[1][4], last[1][4]])
+    last = frame
+  })
   function cabin(a, b, y, h, w, count) {
-    for (const s of [-1, 1]) {
+    const pitch = (b - a - .022) / count
+    for (const s of sides) {
       const z = w * s
       g.face(0x142a42, [[a, y, z], [b, y, z], [b - .016, h, z], [a + .004, h, z]])
-      const pitch = (b - a - .022) / count
       for (let i = 0; i < count; i++) {
         const u = a + .007 + i * pitch
         g.panel(i % 3 ? cream : brass, u, u + pitch * .69, y + .0035, h - .003, z + .0015 * s, .73, 1.34)
@@ -392,7 +385,7 @@ function ferry() {
 
   // The foam and the broken slivers of cabin light travel with the hull.
   ripple(g, 0x0d2137, -.003, .019, .224, .086, .0042)
-  for (const s of [-1, 1]) {
+  for (const s of sides) {
     const crest = [-.112, .011, .043 * s]
     const tail = [-.203, .004, .087 * s]
     g.face(0x77b6c6, [[-.064, .004, .025 * s], crest, tail, [-.112, .004, .039 * s]], 1.26, .48)

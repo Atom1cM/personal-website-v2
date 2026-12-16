@@ -47,6 +47,12 @@ export default defineConfig({
   resolve: {
     alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }]
   },
+  // Keep the terrain entry importable when the browser blocks workers.
+  // Vite normally drops all exports from a worker bundle.
+  worker: {
+    format: 'es',
+    plugins: () => [{ name: 'terrain-fallback', options: opts => ({ ...opts, preserveEntrySignatures: 'strict' }) }]
+  },
   build: {
     license: { fileName: 'licenses/dependencies.md' },
     rolldownOptions: {

@@ -11,6 +11,7 @@ const counter = .404
 // Follow the clipped corners of the worktop, drip tray and enamel foot.
 // Each change of section cuts a bevel or adds a lip to the casting.
 function slab(g, x, z, w, d, cut, profile, finish) {
+  const light = [1, .82, .66, .53, .59, .69, .91, 1.17]
   let last
   for (const [y, inset, ink] of profile) {
     const a = w - inset, b = d - inset
@@ -18,11 +19,7 @@ function slab(g, x, z, w, d, cut, profile, finish) {
       [a - cut, -b], [-a + cut, -b], [-a, -b + cut], [-a, b - cut]]
       .map(([u, v]) => [x + u, y, z + v])
     if (!last && y < counter) g.face(ink, rim, .48)
-    if (last) for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8
-      const light = [1, .82, .66, .53, .59, .69, .91, 1.17][i]
-      g.face(ink, [last[i], last[j], rim[j], rim[i]], light * .81, light * 1.13)
-    }
+    if (last) g.band(ink, last, rim, .81, 1.13, light)
     last = rim
   }
   g.face(finish, last, 1.33, .92)
@@ -49,10 +46,7 @@ function runningGear(g) {
         y + Math.sin(a) * r + Math.cos(a) * u, z + s * v]
       const hub = [at(.024, -.012, 0), at(.024, 0, .012), at(.024, .012, 0), at(.024, 0, -.012)]
       const tip = [at(.134, -.007, 0), at(.134, 0, .007), at(.134, .007, 0), at(.134, 0, -.007)]
-      for (let k = 0; k < 4; k++) {
-        const j = (k + 1) % 4
-        g.face(k % 2 ? honey : chestnut, [hub[k], hub[j], tip[j], tip[k]], .7, 1.14)
-      }
+      g.band([chestnut, honey], hub, tip, .7, 1.14)
     }
     g.turn('z', x, y, z, [[-.021 * s, .026], [.014 * s, .039, pine],
       [.023 * s, .035, brass], [.024 * s, .026, glint], [.031 * s, .021, jade],
@@ -133,14 +127,12 @@ function handle(g, x, y, z, r, s, depth) {
     [1.383, .823, 1.213, .727], [1.375, .59, 1.205, .653],
     [1.218, .393, 1.12, .545], [.619, .192, .71, .391]]
   const at = (u, v, d) => [x + s * u * r, y + v * r, z + d]
+  const light = [1.07, .65, .82, .97]
   let last
   for (const [a, b, u, v] of cuts) {
     const row = [at(a, b, depth), at(u, v, depth), at(u, v, -depth), at(a, b, -depth)]
-    if (last) for (let i = 0; i < (depth ? 4 : 1); i++) {
-      const j = (i + 1) % 4
-      const light = [1.07, .65, .82, .97][i]
-      g.face(cream, [last[i], last[j], row[j], row[i]], light * 1.13, light * .94)
-    }
+    if (last && depth) g.band(cream, last, row, 1.13, .94, light)
+    else if (last) g.face(cream, [last[0], last[1], row[1], row[0]], 1.07 * 1.13, 1.07 * .94)
     last = row
   }
 }
@@ -152,20 +144,15 @@ function inlay(g) {
   const outline = [[-1, 0], [-.903, -.38], [-.52, -.72], [-.31, -.95], [0, -1],
     [.31, -.95], [.52, -.72], [.903, -.38], [1, 0], [.903, .38], [.52, .72],
     [.31, .95], [0, 1], [-.31, .95], [-.52, .72], [-.903, .38]]
+  const light = outline.map(([, v]) => .89 + v * .36)
   let last
   for (const [z, w, h, ink] of [[.194, .308, .108, bark], [.207, .305, .108, walnut],
     [.213, .298, .104, brass], [.214, .284, .098, glint], [.216, .28, .096, pine]]) {
     const row = outline.map(([u, v]) => [x + u * w, y + v * h, z])
-    if (last) for (let i = 0; i < row.length; i++) {
-      const j = (i + 1) % row.length
-      const light = .89 + outline[i][1] * .36
-      g.face(ink, [last[i], last[j], row[j], row[i]], light * .87, light * 1.15)
-    }
+    if (last) g.band(ink, last, row, .87, 1.15, light)
     last = row
   }
-  for (let i = 0; i < last.length; i++) {
-    g.face(pine, [last[i], last[(i + 1) % last.length], [x, y, .216]], .82, 1.53)
-  }
+  g.band(pine, last, [x, y, .216], .82, 1.53)
   const cut = (ink, shape, z = .219) => g.face(ink, shape.map(([u, v]) => [x + u, y + v, z]), .91, 1.22)
   cut(cream, [[-.093, .009], [.069, .009], [.063, -.023], [.046, -.041],
     [.026, -.052], [-.046, -.052], [-.069, -.041], [-.085, -.021]])
@@ -274,16 +261,13 @@ function boiler(g, x) {
   const shape = [[-.263, 0], [.263, 0], [.274, .013], [.274, .078],
     [.266, .098], [.247, .113], [.223, .12], [-.223, .12], [-.247, .113],
     [-.266, .098], [-.274, .078], [-.274, .013]]
+  const light = [.37, .49, .68, .74, .89, 1.28, 1.38, 1.56, 1.45, 1.25, 1.09, .72]
   let last
   for (const [z, w, h, ink] of [[-.147, .95, .8, claret], [-.128, 1, 1, ruby],
     [.094, 1, 1, ruby], [.115, .976, .935, poppy], [.123, .945, .82, ruby]]) {
     const ring = shape.map(([u, v]) => [x + u * w, .611 + (v - .06) * h, z])
     if (!last) g.face(claret, ring, .69, .93)
-    else for (let i = 0; i < ring.length; i++) {
-      const j = (i + 1) % ring.length
-      const light = [.37, .49, .68, .74, .89, 1.28, 1.38, 1.56, 1.45, 1.25, 1.09, .72][i]
-      g.face(ink, [last[i], last[j], ring[j], ring[i]], light, light * 1.13)
-    }
+    else g.band(ink, last, ring, 1, 1.13, light)
     last = ring
   }
   g.face(ruby, last, .7, 1.2)

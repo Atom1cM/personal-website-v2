@@ -28,7 +28,7 @@ export function makeWelcome(figure, poses, reduced, map) {
   canvas.setAttribute('aria-hidden', 'true')
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
   let c
-  try { c = canvas.getContext('2d') } catch { return () => {} }
+  try { c = canvas.getContext('2d') } catch {}
   if (!c || typeof Path2D === 'undefined') return () => {}
   const sheet = new Image()
   // Cut up to the inked edge of the original sweater and the tuft behind his cheek.
@@ -108,10 +108,7 @@ export function makeWelcome(figure, poses, reduced, map) {
         try {
           if (c.isContextLost?.()) return cancel()
           paint(ms)
-        } catch {
-          cancel()
-          return
-        }
+        } catch { return cancel() }
         frame = requestAnimationFrame(draw)
       }
       function paint(ms) {
@@ -121,8 +118,7 @@ export function makeWelcome(figure, poses, reduced, map) {
         const blink = ms - (greeting ? 285 : 0)
         if (blink >= 0 && blink < 178) {
           const x = blink < 32 || blink >= 132 ? 150 : 188
-          tile(x, 106, 34, 42, 158, 160)
-          tile(x, 106, 34, 42, 232, 160)
+          for (const eye of [158, 232]) tile(x, 106, 34, 42, eye, 160)
         }
         if (!active) {
           figure.append(canvas)

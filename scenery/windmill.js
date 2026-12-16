@@ -8,6 +8,12 @@ const rust = 0x8b4a31, oxblood = 0x792f24, enamel = 0xb6452d, brass = 0xe6a653
 
 const radial = (a, r, z) => [r * cos(a), r * sin(a), z]
 
+// Paint one facet at a time where neighbouring bands alternate along an edge.
+function facet(base, rim, i) {
+  const j = (i + 1) % base.length
+  return [base[i], base[j], rim[j], rim[i]]
+}
+
 function rivet(g, x, y, z, radius, ink) {
   g.turn('z', x, y, z, [[0, radius], [.004, radius * .8, rust], [.004, 0, ink]], 5, true)
 }
@@ -51,9 +57,7 @@ function sail(g, i) {
   // Fold the cut ends around the back, leaving a dark edge in profile.
   for (const row of [rows[0], rows.at(-1)]) {
     const back = row.map(([x, y, z]) => [x, y, z - .003])
-    for (let j = 1; j < row.length; j++) {
-      g.face(slate, [back[j - 1], back[j], row[j], row[j - 1]], .42, 1.18)
-    }
+    for (let j = 0; j < row.length - 1; j++) g.face(slate, facet(back, row, j), .42, 1.18)
   }
 }
 
@@ -84,10 +88,7 @@ function wheel() {
   ], 18, true)
   g.turn('z', 0, 0, 0, [[.033, .01], [.039, .01, rust], [.042, .008, brass],
     [.042, 0, 0xffdc86]], 6, true)
-  for (let i = 0; i < 6; i++) {
-    const a = i * TAU / 6
-    rivet(g, .025 * cos(a), .025 * sin(a), .024, .0037, brass)
-  }
+  for (let i = 0; i < 6; i++) rivet(g, ...radial(i * TAU / 6, .025, .024), .0037, brass)
   const fan = g.mesh()
   fan.position.set(mast, axle, nose)
   return fan
@@ -108,16 +109,16 @@ function tail(g) {
     point(.235 + (x - .235) * scale, .004 + (y - .004) * scale, depth))
   const back = outline(1, -.005), edge = outline(1, .006)
   const lip = outline(.948, .009), trim = outline(.866, .009), plate = outline(.812, .008)
-  const hub = point(.238, .004, .008)
+  const hub = point(.238, .004, .008), rear = point(.238, .004, -.007)
   for (let i = 0; i < rim.length; i++) {
     const k = (i + 1) % rim.length
-    const strip = (ink, a, b) => g.face(ink, [a[i], a[k], b[k], b[i]], .83, 1.08)
+    const strip = (ink, a, b) => g.face(ink, facet(a, b, i), .83, 1.08)
     strip(i < 4 ? iron : zinc, back, edge)
     strip(i < 4 ? oxblood : 0xe98a50, edge, lip)
     strip(enamel, lip, trim)
     strip(0xeebd75, trim, plate)
     g.face(enamel, [plate[i], plate[k], hub], i < 4 ? .69 : 1.23, 1.02)
-    g.face(rust, [back[i], back[k], point(.238, .004, -.007)], .67, 1)
+    g.face(rust, [back[i], back[k], rear], .67, 1)
   }
   // The Lone Star is pressed into the sheet, with a crease on each ray.
   const star = (a, r, z) => point(.239 - sin(a) * r, .004 + cos(a) * r, z)
@@ -138,11 +139,10 @@ function pier(g, x, z) {
   const square = (y, r) => [[x - r, y, z + r], [x + r, y, z + r], [x + r, y, z - r], [x - r, y, z - r]]
   const base = square(-.026, .027), shoulder = square(.021, .023), cap = square(.027, .018)
   const stone = [0xb4936b, 0x8a7259, 0x947557, 0xd6b080]
-  for (let j = 0; j < 4; j++) {
-    const k = (j + 1) % 4
-    g.face(stone[j], [base[j], base[k], shoulder[k], shoulder[j]], .52, 1.05)
-    g.face(stone[j], [shoulder[j], shoulder[k], cap[k], cap[j]], 1.1, 1.54)
-  }
+  stone.forEach((ink, i) => {
+    g.face(ink, facet(base, shoulder, i), .52, 1.05)
+    g.face(ink, facet(shoulder, cap, i), 1.1, 1.54)
+  })
   g.face(0xe9cb94, cap)
   g.box(rust, x - .016, x + .016, .026, .034, z - .016, z + .016)
 }
@@ -156,11 +156,10 @@ function leg(g, sx, sz) {
   const foot = section(.032, .01), knee = section(.106, .0095), crown = section(.677, .0065)
   const metals = [sz > 0 ? slate : 0x687170, pewter, iron, 0x435256, zinc,
     sx < 0 ? zinc : iron, sx < 0 ? pewter : 0x859698]
-  for (let j = 0; j < foot.length; j++) {
-    const k = (j + 1) % foot.length
-    g.face(j === 0 ? 0x745542 : metals[j], [foot[j], foot[k], knee[k], knee[j]], .56, .86)
-    g.face(metals[j], [knee[j], knee[k], crown[k], crown[j]], .81, 1.14)
-  }
+  metals.forEach((ink, i) => {
+    g.face(i === 0 ? 0x745542 : ink, facet(foot, knee, i), .56, .86)
+    g.face(ink, facet(knee, crown, i), .81, 1.14)
+  })
 }
 
 function lattice(g) {
@@ -193,10 +192,10 @@ function lattice(g) {
 
   // The left front upright doubles as one stile of the service ladder.
   const ladder = (y, dx) => [mast - span(y) + dx, y, span(y) + .005]
-  g.beam(0x6d4b38, ladder(.052, -.05), ladder(.534, -.05), .008, .008)
+  g.beam(0x6d4b38, ladder(.052, -.05), ladder(.534, -.05), .008)
   for (let i = 0; i < 15; i++) {
     const y = .064 + i * .032
-    g.beam(i % 4 === 0 ? rust : 0x986b42, ladder(y, -.052), ladder(y, -.005), .006, .006)
+    g.beam(i % 4 === 0 ? rust : 0x986b42, ladder(y, -.052), ladder(y, -.005), .006)
   }
 }
 
@@ -263,10 +262,8 @@ function stockTank(g) {
     const ring = y => [point(i, .111, y), point(i + .08, .115, y),
       point(i + .92, .115, y), point(i + 1, .111, y)]
     const low = ring(-.025), top = ring(high)
-    for (let j = 0; j < 3; j++) {
-      g.face([0x643925, stain, 0xd99251][j], [low[j], low[j + 1], top[j + 1], top[j]],
-        light * .38, light * 1.18)
-    }
+    const bevels = [0x643925, stain, 0xd99251]
+    bevels.forEach((ink, j) => g.face(ink, facet(low, top, j), light * .38, light * 1.18))
     const a = point(i, .104, high), b = point(i + 1, .104, high)
     g.face(0xe2ab69, [...top, b, a], 1.28, .99)
     g.face(0x774228, [point(i, .104, .068), point(i + 1, .104, .068), b, a], .48, 1.14)
@@ -298,10 +295,7 @@ function limestone(g, x, z, r, h) {
     crown.push([x + dx * .71 - r * .09, h * (.92 + .19 * cos(a)), z + dz * .68])
   }
   g.face(0xddbe87, crown, 1.18, .93)
-  for (let i = 0; i < 6; i++) {
-    const k = (i + 1) % 6
-    g.face(0xac906c, [base[i], base[k], crown[k], crown[i]], .51, .92 - .34 * cos(i + x * 18))
-  }
+  for (let i = 0; i < 6; i++) g.face(0xac906c, facet(base, crown, i), .51, .92 - .34 * cos(i + x * 18))
 }
 
 function grass(g, x, z, h) {
@@ -321,11 +315,11 @@ function bluebonnet(g, x, z, h, lean) {
   for (let i = 0; i < 5; i++) {
     const t = .48 + i * .112, r = h * (.153 - .014 * i)
     const ink = [0x343879, 0x3f54b2, 0x5364d5, 0x889df4, 0xfef2ce][i]
+    const [u, y] = stalk(t), base = stalk(t - .06)
     for (let j = 0; j < 3; j++) {
       const a = i * 1.55 + j * TAU / 3
-      const [u, y] = stalk(t)
       const tip = [u + r * cos(a), y + h * .07, z + r * sin(a)]
-      g.leaf(ink, stalk(t - .06), tip, r * 1.11, a, r * .26)
+      g.leaf(ink, base, tip, r * 1.11, a, r * .26)
     }
   }
 }

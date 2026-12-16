@@ -1,16 +1,5 @@
 import { lerp, TAU } from '../route.js'
-import { between, staticModels } from './craft.js'
-
-// Draw the folds in the original crop's coordinates. All three axes use
-// the same scale, with positive depth bringing a layer towards the viewer.
-function sheet(g, width, height) {
-  const point = ([x, y, z]) => [x / width - .5, (height - y) / width, z / width]
-  return {
-    face: (ink, pts, low, high) => g.face(ink, pts.map(point), low, high),
-    rod: (ink, a, b, r, s = r, n = 7) => g.rod(ink, point(a), point(b), r / width, s / width, n),
-    oval: (ink, p, radii, ...rest) => g.oval(ink, point(p), radii.map(r => r / width), ...rest)
-  }
-}
+import { between, circle, sheet, staticModels } from './craft.js'
 
 // Follow a cubic spine with a twisted keel. A narrow turned-up edge
 // catches the light, even on the leaves curling away from the sun.
@@ -62,8 +51,7 @@ function cattail(g, x, y, z, dx, dy, radius) {
   const n = 14
   const stations = [[0, .52], [.025, .8], [.095, .98], [.32, 1.02],
     [.67, 1], [.91, .965], [.972, .76], [1, .48]]
-  const rings = stations.map(([t, r], j) => Array.from({ length: n }, (_, i) => {
-    const a = i * TAU / n
+  const rings = stations.map(([t, r], j) => circle(n, (a, i) => {
     const w = radius * r * (1 + .024 * Math.sin(i * 13 + j * 4.1))
     return at(t, w * Math.cos(a), w * Math.sin(a))
   }))

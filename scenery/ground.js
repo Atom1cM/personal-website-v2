@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { surface } from '../railway-geometry.js'
+import { metalwork, surface } from '../railway-geometry.js'
 import { TAU } from '../route.js'
 
 // Centres and radii of the actual feet, in each model's local XZ plane.
@@ -88,17 +88,11 @@ function entrance() {
 // A shallow millrace runs from the wheel to the fern bank. It scales with
 // the building, so the water stays beneath the buckets in portrait crops.
 function millrace() {
-  const vertices = []
-  const pigment = []
-  const indices = []
+  const g = metalwork(), heights = []
   function cut(color, ...corners) {
-    const start = vertices.length / 3
-    const ink = new THREE.Color(color)
-    for (const [x, z, y, shade = 1] of corners) {
-      vertices.push(x, y, z)
-      pigment.push(...ink.toArray().map(c => Math.round(255 * c * shade)))
-    }
-    for (let i = 2; i < corners.length; i++) indices.push(start, start + i - 1, start + i)
+    // Keep the original elevations for each refit to the hillside.
+    for (const point of corners) heights.push(point[2])
+    g.face(color, corners.map(([x, z, y]) => [x, y, z]), corners[0][3], 1)
   }
 
   // Each cross-section gives the bend and width of the channel.
@@ -151,17 +145,14 @@ function millrace() {
       cut('#a8bf48', [x + .01, z, .005], [x + .021, z - .008, .018], tip)
     }
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setIndex(indices)
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-  geometry.setAttribute('color', new THREE.Uint8BufferAttribute(pigment, 3, true))
-  const water = surface(geometry, { cast: false })
+  const water = g.mesh(false)
+  const { geometry } = water
   water.scale.set(1.25, 1, 1.25)
   water.follow = ground => {
     const points = geometry.attributes.position
     for (let i = 0; i < points.count; i++) {
       const rise = ground(points.getX(i) * 1.25, points.getZ(i) * 1.25)
-      points.setY(i, rise + vertices[3 * i + 1])
+      points.setY(i, rise + heights[i])
     }
     points.needsUpdate = true
     geometry.computeBoundingBox()

@@ -1,14 +1,10 @@
 import { Color, Vector3 } from 'three'
-import { animated, craft, group } from './craft.js'
+import { animated, between as along, circle, craft, group, revolve } from './craft.js'
 
 const tau = 2 * Math.PI
 const iron = 0x352c32, bark = 0x663729, wood = 0xb36639, honey = 0xe7a355
 const brass = 0xd98b36, gold = 0xffcf70, flax = 0xffe9ab, pine = 0x11483f
 const sides = [-1, 1]
-
-function along(a, b, t) {
-  return a.map((v, i) => v + (b[i] - v) * t)
-}
 
 // Sweep a continuous section round the bends of a wire, welt or hose.
 // Transport the frame along the path so there are no gaps or buried caps.
@@ -16,8 +12,7 @@ function cord(g, ink, points, radius, facets = 5) {
   const path = points.map(p => new Vector3(...p))
   const axis = new Vector3(), side = new Vector3(), up = new Vector3()
   const key = new Vector3(-.53, .81, .26)
-  const angles = Array.from({ length: facets }, (_, i) =>
-    [Math.cos(tau * i / facets), Math.sin(tau * i / facets)])
+  const angles = circle(facets, a => [Math.cos(a), Math.sin(a)])
   let last
   for (let j = 0; j < path.length; j++) {
     const center = path[j]
@@ -33,11 +28,11 @@ function cord(g, ink, points, radius, facets = 5) {
     if (!j || j === path.length - 1) g.face(ink, ring, j ? 1.1 : .76)
     if (last) {
       const a = key.dot(side), b = key.dot(up)
-      for (let i = 0; i < facets; i++) {
-        const k = (i + 1) % facets
-        const light = .92 + .27 * (a * (angles[i][0] + angles[k][0]) + b * (angles[i][1] + angles[k][1]))
-        g.face(ink, [last[i], last[k], ring[k], ring[i]], light)
-      }
+      const light = angles.map(([u, v], i) => {
+        const [x, y] = angles[(i + 1) % facets]
+        return .92 + .27 * (a * (u + x) + b * (v + y))
+      })
+      g.band(ink, last, ring, 1, 1, light)
     }
     last = ring
   }
@@ -48,25 +43,6 @@ function cord(g, ink, points, radius, facets = 5) {
 function cloth(g, ink, a, b, c, d, light = 1, fold = .94) {
   g.face(ink, [a, b, c], light, light * fold)
   g.face(ink, [c, d, a], light * fold, light * .97)
-}
-
-// A luminous globe has a hot centre, amber shoulders and a rolled lower
-// lip. Keep it bright right round the back, even at the edge of the trail.
-function glass(g, x, z, profile, count) {
-  let last
-  for (const [y, radius, ink, low = 1, high = 1] of profile) {
-    const ring = Array.from({ length: count }, (_, i) => {
-      const a = tau * i / count
-      return [x + radius * Math.cos(a), y, z + radius * Math.sin(a)]
-    })
-    if (last) for (let i = 0; i < count; i++) {
-      const j = (i + 1) % count
-      const shade = .79 + .29 * Math.abs(Math.sin(tau * (i + .5) / count))
-      if (radius) g.face(ink, [last[i], last[j], ring[j], ring[i]], low * shade, high * shade)
-      else g.face(ink, [last[i], last[j], ring[i]], low * shade, high * shade)
-    }
-    last = ring
-  }
 }
 
 function lights() {
@@ -89,6 +65,9 @@ function lights() {
     }
   }
   cord(g, iron, Array.from({ length: 21 }, (_, i) => wire(i / 20)), .011, 7)
+  // Keep each luminous bulb bright right round the back, from its amber
+  // shoulders to the rolled lower lip.
+  const shine = circle(10, a => .79 + .29 * Math.abs(Math.sin(a)), .5)
   for (let i = 1; i <= 9; i++) {
     const [x, y, z] = wire(i / 10)
     g.turn('y', x, y, z, [[-.05, .015], [-.046, .024, brass], [-.039, .025, gold],
@@ -97,7 +76,8 @@ function lights() {
     const bulb = [[-.046, .016], [-.058, .031, 0xffb62d], [-.079, .045, 0xffdb54, .85, 1.26],
       [-.101, .044, 0xfffbc5, 1, 1.07], [-.12, .031, 0xffdf68, 1.14, .89],
       [-.128, .019, 0xffac29], [-.131, 0, 0xef7915]]
-    glass(light, x, z, bulb.map(([dy, ...band]) => [y + dy, ...band]), 10)
+    revolve(bulb, 10, (u, dy, v) => [x + u, y + dy, z + v],
+      (base, rim, [, , ink, low, high]) => light.band(ink, base, rim, low, high, shine))
     light.oval(0xffffef, [x - .013, y - .085, z + .041], [.009, .017, .005], 6, 3, -.26)
   }
   // Cast shadows from the posts and wire. The bulbs stay bright from
@@ -141,16 +121,13 @@ function billet(g, a, b, r) {
     }
     last = edge
   }
+  const light = circle(10, a => .92 + .24 * Math.sin(a), .5)
   for (const end of [0, 1]) {
     let outer = end ? last : ring(.016, .96)
     for (const [radius, ink] of [[.86, 0x90402a], [.729, honey], [.665, 0xb66331],
       [.39, 0xffce75], [.328, 0xca7a3e], [.105, honey]]) {
       const inner = ring(end, radius)
-      for (let i = 0; i < 10; i++) {
-        const j = (i + 1) % 10
-        const shade = .92 + .24 * Math.sin(tau * (i + .5) / 10)
-        g.face(ink, [outer[i], outer[j], inner[j], inner[i]], shade)
-      }
+      g.band(ink, outer, inner, 1, 1, light)
       outer = inner
     }
     g.face(bark, outer)
@@ -199,19 +176,14 @@ function hearth(g) {
 // Bend a succession of oval sections into a single pointed flame. The
 // hollows between these tongues stay visible when seen from the side.
 function tongue(g, path, ink, start = 1, tip = 1) {
+  const light = [1.02, 1.17, 1.08, .84, .97, 1.13, 1.06, .81]
+  const heat = (tip - start) / (path.length - 1)
   let last
   for (let n = 0; n < path.length; n++) {
     const [x, y, z, w, d] = path[n]
-    const band = Array.from({ length: 8 }, (_, i) =>
-      [x + w * Math.cos(tau * i / 8), y, z + d * Math.sin(tau * i / 8)])
-    if (last) for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8
-      const light = [1.02, 1.17, 1.08, .84, .97, 1.13, 1.06, .81][i]
-      const heat = (tip - start) / (path.length - 1)
-      const face = w ? [last[i], last[j], band[j], band[i]] : [last[i], last[j], band[i]]
-      g.face(ink, face, light * (start + (n - 1) * heat), light * (start + n * heat))
-    }
-    last = band
+    const ring = w ? circle(8, a => [x + w * Math.cos(a), y, z + d * Math.sin(a)]) : [x, y, z]
+    if (last) g.band(ink, last, ring, start + (n - 1) * heat, start + n * heat, light)
+    last = ring
   }
 }
 
@@ -419,10 +391,10 @@ function spruce(g, x, z, height, shift) {
   let last
   for (const [t, flare] of [[-.059, 1.44], [.024, 1.22], [.087, 1.02],
     [.29, 1], [.573, .94], [.837, .83], [.994, .71]]) {
-    const edge = Array.from({ length: 10 }, (_, i) => {
-      const [u, y, v] = trunk(t)
+    const [u, y, v] = trunk(t)
+    const edge = circle(10, (angle, i) => {
       const r = radius(t) * flare * (i % 2 ? .88 : 1.07)
-      const a = tau * i / 10 + .31 * t
+      const a = angle + .31 * t
       return [u + Math.cos(a) * r, y, v + Math.sin(a) * r]
     })
     if (last) for (let i = 0; i < 10; i++) {

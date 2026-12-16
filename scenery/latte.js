@@ -1,4 +1,4 @@
-import { animated, craft, group } from './craft.js'
+import { animated, circle, craft, group, revolve } from './craft.js'
 
 const tau = Math.PI * 2
 const clay = 0xd84f2e, persimmon = 0xf27841, oxblood = 0x852e25
@@ -35,10 +35,7 @@ function sideTable(g) {
     const ring = (y, r) => [[-.452 + r, y, z - .084 + r], [.452 - r, y, z - .084 + r],
       [.452 - r, y, z + .084 - r], [-.452 + r, y, z + .084 - r]]
     const base = ring(top - .014, 0), edge = ring(top, .013)
-    for (let j = 0; j < 4; j++) {
-      const k = (j + 1) % 4
-      g.face(j === 1 ? cedar : honey, [base[j], base[k], edge[k], edge[j]], .86, 1.21)
-    }
+    g.band([honey, cedar, honey, honey], base, edge, .86, 1.21)
     g.face(ink, edge, 1.13, 1.38)
     for (const x of [-.357, .357]) {
       g.rod(walnut, [x, top - .006, z], [x, top + .003, z], .017, .015, 6)
@@ -63,23 +60,14 @@ function cup(x, y, z) {
 // Profiles run over the outside, across the lip and back into the well.
 // Use stronger glancing reflections on the glaze than on the cut clay.
 function wheel(g, profile, sides = 24, at = cup) {
-  const facets = Array.from({ length: sides }, (_, i) => {
-    const angle = tau * i / sides, mid = angle + Math.PI / sides
+  const facets = circle(sides, mid => {
     const key = -.32 * Math.cos(mid) + .14 * Math.sin(mid)
     const glint = Math.max(0, Math.cos(mid - 2.28)) ** 64
-    return [Math.cos(angle), Math.sin(angle), key - .14 + .34 * glint]
+    return key - .14 + .34 * glint
+  }, .5)
+  revolve(profile, sides, at, (base, rim, [, , ink, low, high, gloss = 1]) => {
+    g.band(ink, base, rim, low, high, facets.map(light => 1 + gloss * light))
   })
-  let last
-  for (const [y, r, ink, low = 1, high = low, gloss = 1] of profile) {
-    const row = facets.map(([x, z]) => at(r * x, y, r * z))
-    if (last) for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides
-      const shade = 1 + gloss * facets[i][2]
-      const face = r ? [last[i], last[j], row[j], row[i]] : [last[i], last[j], row[i]]
-      g.face(ink, face, shade * low, shade * high)
-    }
-    last = row
-  }
 }
 
 function saucer(g) {
@@ -147,10 +135,7 @@ function glaze(g) {
     g.face(gold, [edge[1], edge[2], ridge], 1, 1.24)
     g.face(0xffba61, [edge[2], edge[3], ridge], .65, 1.04)
     g.face(gold, [edge[3], edge[0], ridge], .85, 1.26)
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4
-      g.face(0xb74d28, [base[i], base[j], edge[j], edge[i]], .65, 1)
-    }
+    g.band(0xb74d28, base, edge, .65, 1)
   }
 }
 
@@ -176,8 +161,8 @@ function handle(g) {
     const a = path[i - 1] ?? path[i], b = path[i + 1] ?? path[i]
     const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
     const nx = -Math.sin(angle), ny = Math.cos(angle)
-    const row = Array.from({ length: sides }, (_, k) => {
-      const t = tau * k / sides, r = radius * Math.cos(t)
+    const row = circle(sides, t => {
+      const r = radius * Math.cos(t)
       const u = x + nx * r, v = depth * Math.sin(t)
       return cup(u * c + v * s, y + ny * r, v * c - u * s)
     })
@@ -263,10 +248,7 @@ function steam(height, width) {
     const x = (.45 - Math.sin(phase + .48)) * width
     const z = .021 * Math.cos(phase + .1)
     const r = .044 * Math.sin(Math.PI * t) ** .76
-    const row = Array.from({ length: 5 }, (_, k) => {
-      const angle = tau * k / 5
-      return [x + r * Math.cos(angle), height * t, z + .63 * r * Math.sin(angle)]
-    })
+    const row = circle(5, a => [x + r * Math.cos(a), height * t, z + .63 * r * Math.sin(a)])
     if (last) for (let k = 0; k < 5; k++) {
       const j = (k + 1) % 5
       const face = [last[k], last[j], row[j], row[k]]

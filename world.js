@@ -59,14 +59,14 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
   camera.rotation.order = 'YXZ'
   const { surfaceAt } = sampleGrid(heights)
   const terrain = landscape(scene, tiles, scale)
-  const railway = createRailway(scene, schedule, reduced, context, sun.castsShadow)
   const view = new THREE.Frustum()
+  const railway = createRailway(scene, camera, view, schedule, sun.castsShadow)
   const projection = new THREE.Matrix4()
   const feet = new THREE.Vector3()
 
   const landmarks = createLandmarks(scene, surfaceAt, repaint)
   const framing = createFraming(repaint)
-  const motion = createMotion(context, reduced, schedule, repaint)
+  const motion = createMotion(context, reduced, schedule, repaint, railway)
 
   function prepare(position) {
     railway.prepare(position)
@@ -157,8 +157,7 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
   }
 
   function animate(position, now) {
-    const train = railway.paint(position, camera, view, 0, now)
-    if (motion.step(now, true) || train) render(position)
+    if (motion.step(position, now, true)) render(position)
   }
 
   function move(position, frameTime, actor, now) {
@@ -200,7 +199,6 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     feet.set(-east, slope(distance) + deckHeight(distance) + .058, -depthAlongTrail)
     sun.place(position, bearing, camera, feet, view)
-    railway.paint(position, camera, view, frameTime, now)
     for (const tile of terrain) {
       const { mesh, firstCaster } = tile
       const { style } = mesh
@@ -228,13 +226,9 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     const pan = Math.sin(yaw) * (.42 + .36 * smooth(position, .038, .293))
     const lens = { across: .5 + feet.x * .5, down: .5 - feet.y * .5, pan, horizon, arc, summit }
     framing.place(position, lens, motion.include)
-    motion.step(now)
+    motion.step(position, now)
     render(position)
     return lens
   }
-  function pause() {
-    motion.pause()
-    railway.pause()
-  }
-  return { resize, move, animate, prepare, pause }
+  return { resize, move, animate, prepare, pause: motion.pause }
 }

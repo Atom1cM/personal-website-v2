@@ -1,5 +1,5 @@
 import { TAU } from '../route.js'
-import { between, craft } from './craft.js'
+import { between, circle, craft, sheet } from './craft.js'
 
 // Build the curves in the original 464-wide frame, with depth toward the eye.
 // The parent places the bough at the screen edge and mirrors the fir.
@@ -21,12 +21,10 @@ function limb(face, path, inks = wood) {
     const length = hypot(dx, dy), span = hypot(length, dz)
     const u = dx / length, v = dy / length
     const up = count === 12 ? .8 * Math.sign(dx) + .2 * u : u - .25 * v
-    const ring = []
-    for (let j = 0; j < count; j++) {
-      const angle = TAU * j / count
+    const ring = circle(count, angle => {
       const side = cos(angle), lean = sin(angle) * dz / span
-      ring.push([x + r * (v * side - u * lean), y - r * (u * side + v * lean), z + Math.min(r, 36) * sin(angle) * length / span])
-    }
+      return [x + r * (v * side - u * lean), y - r * (u * side + v * lean), z + Math.min(r, 36) * sin(angle) * length / span]
+    })
     if (!last || i === path.length - 1) face(inks[1], ring)
     if (last) for (let j = 0; j < count; j++) {
       const k = (j + 1) % count, angle = TAU * (j + .5) / count
@@ -89,8 +87,8 @@ function cherryLeaf(face, from, tip, breadth, ink, twist) {
 
 function bud(face, from, tip, r) {
   const dx = tip[0] - from[0], dy = tip[1] - from[1], len = hypot(dx, dy)
-  const ring = (t, width) => Array.from({ length: 7 }, (_, i) => {
-    const [x, y, z] = between(from, tip, t), a = TAU * i / 7
+  const ring = (t, width) => circle(7, a => {
+    const [x, y, z] = between(from, tip, t)
     return [x - width * dy / len * cos(a), y + width * dx / len * cos(a), z + width * sin(a)]
   })
   const base = ring(.32, r * .76), rim = ring(.73, r)
@@ -480,25 +478,20 @@ function cypress(face) {
   limb(face, [[204, 143, 4, 4.6], [194, 123, 5, 3.3], [187, 96, 3, 2.4]], night)
   limb(face, [[194, 123, 5, 2.4], [197, 105, 6, 1.7], [206, 94, 7, 1.1]], night)
 
-  canopy(face, [307, 77, -15], [464, 72, -13], 49, 20, .82)
-  canopy(face, [151, 83, -13], [384, 70, -11], 69, 23, 1.08)
-  canopy(face, [246, 83, -2], [411, 84, -2], 58, 18, .73)
-  canopy(face, [56, 58, -2], [280, 65, -5], 44, 20, 1.04)
-  canopy(face, [93, 106, 3], [325, 90, 4], 49, 18, .97)
-  canopy(face, [8, 111, 6], [216, 103, 7], 47, 23, 1.09)
-  canopy(face, [117, 99, 12], [311, 90, 13], 38, 19, .91)
-  canopy(face, [345, 137, -9], [464, 135, -10], 46, 19, .92)
-  canopy(face, [325, 136, 5], [464, 148, 7], 33, 22, .84)
-  canopy(face, [39, 174, 3], [211, 175, 4], 40, 21, 1.14)
-  canopy(face, [51, 180, 12], [247, 170, 11], 30, 20, .95)
+  for (const bough of [
+    [[307, 77, -15], [464, 72, -13], 49, 20, .82], [[151, 83, -13], [384, 70, -11], 69, 23, 1.08],
+    [[246, 83, -2], [411, 84, -2], 58, 18, .73], [[56, 58, -2], [280, 65, -5], 44, 20, 1.04],
+    [[93, 106, 3], [325, 90, 4], 49, 18, .97], [[8, 111, 6], [216, 103, 7], 47, 23, 1.09],
+    [[117, 99, 12], [311, 90, 13], 38, 19, .91], [[345, 137, -9], [464, 135, -10], 46, 19, .92],
+    [[325, 136, 5], [464, 148, 7], 33, 22, .84], [[39, 174, 3], [211, 175, 4], 40, 21, 1.14],
+    [[51, 180, 12], [247, 170, 11], 30, 20, .95]
+  ]) canopy(face, ...bough)
 }
 
 export function create(name) {
   const g = craft()
   const height = name === 'cypress' ? 309 : 390
-  const position = ([x, y, z]) => [x / frameWidth - .5, (height - y) / frameWidth, z / frameWidth]
-  const face = (ink, points, low, high) => g.face(ink, points.map(position), low, high)
   const build = { cherry, fir, maple, cypress }[name]
-  build(face)
+  build(sheet(g, frameWidth, height).face)
   return g.mesh(false)
 }

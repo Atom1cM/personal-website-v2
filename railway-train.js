@@ -6,6 +6,11 @@ const coal = 0x152028, tar = 0x202c2c, fir = 0x0c3930, jade = 0x167653
 const brass = 0xe7a13a, gold = 0xffcf68, glint = 0xffeca8
 const ruby = 0xc73822, oxide = 0x70241e, cherry = 0xe54f2a
 const rim = 0x8b755b, steel = 0x9d8d79
+const centres = [-.419, .142, .703]
+
+function layers(box, rows) {
+  for (const [ink, a, b, bottom, top, depth] of rows) box(ink, a, b, bottom, top, -depth, depth)
+}
 
 function engine() {
   const { box, face, panel, bar, turn, mesh } = metalwork()
@@ -15,11 +20,10 @@ function engine() {
     [-1.47, .38, tar], [-1.06, .38, 0x203d39], [-1.045, .388, gold],
     [-1.012, .388, brass], [-.996, .373, 0x933a1d], [.922, .373, jade], [.922, 0, fir]
   ], 24)
-  for (const x of [-.76, -.22, .32, .774]) {
-    turn('x', x, .841, 0, [
-      [-.035, .375], [-.027, .388, 0x8d501b], [-.012, .388, glint], [.025, .388, brass], [.04, .374, 0x884522]
-    ], 20)
-  }
+  const hoop = [
+    [-.035, .375], [-.027, .388, 0x8d501b], [-.012, .388, glint], [.025, .388, brass], [.04, .374, 0x884522]
+  ]
+  for (const x of [-.76, -.22, .32, .774]) turn('x', x, .841, 0, hoop, 20)
   turn('x', -1.55, .841, 0, [
     [-.086, 0], [-.086, .047, glint], [-.074, .083, cherry], [-.056, .099, gold],
     [-.053, .102, brass], [-.035, .126, tar], [-.034, .224, 0x23352e], [-.019, .255, 0x101d22],
@@ -62,14 +66,12 @@ function engine() {
   turn('y', .608, 0, .078, [[1.16, .027], [1.427, .027, brass], [1.43, .045, gold], [1.496, .045, brass], [1.501, 0, gold]], 10)
 
   // Cab with a clerestory roof. Folded cream and amber panes catch the sun.
-  box(fir, .796, 1.698, .338, 1.406, -.432, .432)
-  box(0xe3a348, .782, 1.708, .816, 1.40, -.443, .443)
-  box(ruby, .755, 1.741, .783, .84, -.462, .462)
-  box(tar, .728, 1.761, 1.39, 1.449, -.502, .502)
-  box(gold, .694, 1.782, 1.424, 1.461, -.532, .532)
-  box(0x972926, .687, 1.79, 1.457, 1.515, -.525, .525)
-  box(0x254840, .715, 1.767, 1.509, 1.553, -.47, .47)
-  box(0x346b54, .781, 1.711, 1.547, 1.577, -.33, .33)
+  layers(box, [
+    [fir, .796, 1.698, .338, 1.406, .432], [0xe3a348, .782, 1.708, .816, 1.40, .443],
+    [ruby, .755, 1.741, .783, .84, .462], [tar, .728, 1.761, 1.39, 1.449, .502],
+    [gold, .694, 1.782, 1.424, 1.461, .532], [0x972926, .687, 1.79, 1.457, 1.515, .525],
+    [0x254840, .715, 1.767, 1.509, 1.553, .47], [0x346b54, .781, 1.711, 1.547, 1.577, .33]
+  ])
   for (const s of [-1, 1]) {
     for (const x of [.863, 1.25]) {
       panel(oxide, x, x + .331, .873, 1.353, s * .448)
@@ -92,10 +94,10 @@ function engine() {
   }
 
   // Footplate, side piping and handrails.
-  box(coal, -1.497, 1.684, .22, .435, -.266, .266)
-  box(fir, -1.513, 1.756, .432, .558, -.402, .402)
-  box(ruby, -1.56, 1.764, .481, .531, -.421, .421)
-  box(gold, -1.54, 1.759, .533, .557, -.425, .425)
+  layers(box, [
+    [coal, -1.497, 1.684, .22, .435, .266], [fir, -1.513, 1.756, .432, .558, .402],
+    [ruby, -1.56, 1.764, .481, .531, .421], [gold, -1.54, 1.759, .533, .557, .425]
+  ])
   for (const s of [-1, 1]) {
     const z = s * .406
     for (const x of [-1.279, -.945, -.42, .123, .671]) {
@@ -105,7 +107,7 @@ function engine() {
     bar(gold, -1.39, .898, .812, .898, .023, s * .437)
     bar(brass, -1.182, .658, .552, .671, .031, z)
     bar(brass, .55, .668, .674, .56, .04, z)
-    for (const x of [-.419, .142, .703]) {
+    for (const x of centres) {
       bar(cherry, x - .236, .44, x - .131, .537, .042, .439 * s)
       bar(cherry, x - .144, .533, x + .134, .533, .043, .439 * s)
       bar(cherry, x + .13, .537, x + .233, .442, .042, .439 * s)
@@ -156,7 +158,8 @@ function driver() {
   return mesh(false)
 }
 
-function wheels(g, xs, r) {
+function chassis(xs, r) {
+  const g = metalwork()
   for (const x of xs) {
     for (const s of [-1, 1]) {
       g.turn('z', x, r, .343 * s, [
@@ -165,17 +168,16 @@ function wheels(g, xs, r) {
       ], 12)
     }
   }
+  return g
 }
 
 function tender() {
-  const g = metalwork()
-  const { box, panel, face, mesh } = g
-  wheels(g, [1.977, 2.225, 2.734, 2.982], .12)
-  box(coal, 1.664, 3.33, .184, .262, -.167, .167)
-  box(tar, 1.842, 3.135, .217, .34, -.39, .39)
-  box(fir, 1.887, 3.096, .316, .91, -.412, .412)
-  box(ruby, 1.851, 3.125, .845, .907, -.452, .452)
-  box(gold, 1.85, 3.127, .903, .926, -.459, .459)
+  const { box, panel, face, mesh } = chassis([1.977, 2.225, 2.734, 2.982], .12)
+  layers(box, [
+    [coal, 1.664, 3.33, .184, .262, .167], [tar, 1.842, 3.135, .217, .34, .39],
+    [fir, 1.887, 3.096, .316, .91, .412], [ruby, 1.851, 3.125, .845, .907, .452],
+    [gold, 1.85, 3.127, .903, .926, .459]
+  ])
   for (let j = 0; j < 13; j++) {
     const x = 1.98 + j * .075, y = .93 + .039 * Math.sin(j * 7.16) + .052 * Math.sin(j * 1.76)
     const height = y + .181 * Math.sin((j + .47) * Math.PI / 13)
@@ -200,15 +202,11 @@ function tender() {
 }
 
 export function locomotive() {
-  const unit = new Group()
-  unit.add(engine())
-  const running = metalwork()
-  wheels(running, [-1.383, -1.041, 1.334], .157)
+  const unit = new Group().add(engine())
+  const running = chassis([-1.383, -1.041, 1.334], .157)
   const wheel = driver()
   const farRim = { ...wheel.style, color: { r: .32, g: .39, b: .44 } }
-  const axles = []
-  const centres = [-.419, .142, .703]
-  for (const x of centres) {
+  const axles = centres.map(x => {
     const part = new Group()
     part.position.set(x, .252, 0)
     for (const side of [-1, 1]) {
@@ -217,9 +215,8 @@ export function locomotive() {
       rim.scale.z = side
       part.add(rim)
     }
-    unit.add(part)
-    axles.push(part)
-  }
+    return part
+  })
   const link = metalwork(), crank = metalwork(), slider = metalwork()
   for (const s of [-1, 1]) {
     link.bar(0x85553c, centres[0], -.013, centres[2], -.013, .065, s * .411)
@@ -235,7 +232,7 @@ export function locomotive() {
     slider.turn('z', 0, 0, s * .477, [[-.024 * s, .046], [.017 * s, .046, brass], [.024 * s, 0, gold]], 10)
   }
   const rod = link.mesh(false), arm = crank.mesh(false), crosshead = slider.mesh(false)
-  unit.add(running.mesh(false), rod, arm, crosshead)
+  unit.add(...axles, running.mesh(false), rod, arm, crosshead)
   function roll(distance) {
     const angle = distance / .252 + .66
     const dx = Math.cos(angle) * .126, dy = Math.sin(angle) * .126
@@ -249,29 +246,24 @@ export function locomotive() {
 }
 
 export const coachLength = 3.28
+const end = coachLength - .218
+const coachBody = [
+  [tar, .013, end - .018, .218, .334, .381], [0x252b2a, .81, end - .78, .092, .243, .248],
+  [oxide, .008, end, .298, 1.157, .4], [0xc54525, .009, end, .343, .621, .406],
+  [0xf3c47f, .021, end - .027, .601, 1.089, .411], [gold, -.008, end + .003, .56, .592, .429],
+  [brass, -.01, end + .003, .303, .327, .425], [0x203832, -.049, end + .058, 1.074, 1.23, .463],
+  [0x346351, -.021, end + .024, 1.219, 1.263, .404], [gold, -.036, end + .034, 1.103, 1.127, .469],
+  [0x163932, .085, end - .077, 1.26, 1.325, .254], [0x3b665b, .051, end - .044, 1.319, 1.37, .299]
+]
 export function coach(index, tail = false) {
-  const g = metalwork()
-  const { box, panel, face, mesh } = g
-  const end = coachLength - .218
-  wheels(g, [.304, .622, end - .625, end - .309], .133)
+  const { box, panel, face, turn, mesh } = chassis([.304, .622, end - .625, end - .309], .133)
   box(coal, -.174, end + .096, .184, .283, -.192, .192)
   // Bellows and steps join the coach ends below the separate roof eaves.
   if (index) {
     box(tar, -.227, .03, .292, 1.064, -.253, .253)
     box(0x504236, -.142, -.097, .29, 1.049, -.274, .274)
   }
-  box(tar, .013, end - .018, .218, .334, -.381, .381)
-  box(0x252b2a, .81, end - .78, .092, .243, -.248, .248)
-  box(oxide, .008, end, .298, 1.157, -.4, .4)
-  box(0xc54525, .009, end, .343, .621, -.406, .406)
-  box(0xf3c47f, .021, end - .027, .601, 1.089, -.411, .411)
-  box(gold, -.008, end + .003, .56, .592, -.429, .429)
-  box(brass, -.01, end + .003, .303, .327, -.425, .425)
-  box(0x203832, -.049, end + .058, 1.074, 1.23, -.463, .463)
-  box(0x346351, -.021, end + .024, 1.219, 1.263, -.404, .404)
-  box(gold, -.036, end + .034, 1.103, 1.127, -.469, .469)
-  box(0x163932, .085, end - .077, 1.26, 1.325, -.254, .254)
-  box(0x3b665b, .051, end - .044, 1.319, 1.37, -.299, .299)
+  layers(box, coachBody)
   for (const side of [-1, 1]) {
     panel(oxide, .032, .263, .361, 1.076, side * .414)
     panel(0x21504b, .08, .218, .683, 1, side * .417)
@@ -293,12 +285,9 @@ export function coach(index, tail = false) {
     }
     if (tail) {
       const z = .332 * side
-      turnEndLight(z)
+      turn('x', end, .495, z, [[-.02, .065], [.061, .065, brass], [.068, .046, gold], [.074, 0, cherry]], 10)
       box(brass, end - .067, end - .047, .33, 1.07, z - .102, z + .102)
     }
-  }
-  function turnEndLight(z) {
-    g.turn('x', end, .495, z, [[-.02, .065], [.061, .065, brass], [.068, .046, gold], [.074, 0, cherry]], 10)
   }
   return mesh()
 }

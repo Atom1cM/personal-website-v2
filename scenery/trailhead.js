@@ -1,5 +1,5 @@
 import { Group } from 'three'
-import { animated, craft } from './craft.js'
+import { animated, between, circle, craft, revolve } from './craft.js'
 import { smooth, TAU } from '../route.js'
 
 // Work in each drawing's original units, measuring up from the soil line.
@@ -32,12 +32,6 @@ function strip(g, ink, rows, light = 1, top = light) {
   }
 }
 
-function fan(g, ink, center, edge, light = 1, top = light) {
-  for (let i = 0; i < edge.length; i++) {
-    g.face(ink, [edge[i], edge[(i + 1) % edge.length], center], light, top)
-  }
-}
-
 // A tapering brushstroke following a timber face. Also useful for the
 // alternating dark and sunlit sides of a split in the bark.
 function grain(g, at, ink, z, path) {
@@ -50,13 +44,8 @@ function signPost(g) {
   const post = (x, y, z) => [218 - .043 * y + x, y, z - 23]
   const edge = [[-19, 21], [18, 21], [25, 16], [25, -15], [19, -21], [-18, -21], [-25, -16], [-25, 15]]
   const ring = (y, r) => edge.map(([x, z]) => post(x * r, y, z * r))
-  const sides = (a, b, ink, low, high) => {
-    for (let i = 0; i < a.length; i++) {
-      const j = (i + 1) % a.length
-      const k = [1, 1.58, 1.25, 1.07, .86, .5, .64, .8][i]
-      g.face(ink, [a[i], a[j], b[j], b[i]], k * low, k * high)
-    }
-  }
+  const light = [1, 1.58, 1.25, 1.07, .86, .5, .64, .8]
+  const sides = (a, b, ink, low, high) => g.band(ink, a, b, low, high, light)
   const foot = ring(-15, 1.02), stem = ring(298, 1), cut = ring(303, .81)
   sides(foot, stem, 0x9a542e, .6, 1.31)
   sides(stem, cut, 0xeeb162, .85, 1.31)
@@ -172,9 +161,9 @@ function arrow(g) {
     g.face(bevel[i], [lip[i], lip[j], inner[j], inner[i]], 1.17, .59)
   }
   const board = ring => [ring[0], ring[1], ...ring.slice(5)]
-  fan(g, 0x713920, at(178, 0, -4), board(back))
+  g.band(0x713920, board(back), at(178, 0, -4))
   g.face(0x6c331e, [back[2], back[3], back[4]])
-  fan(g, 0x8a4426, at(171, -4, 31), board(inner), 1.08, .69)
+  g.band(0x8a4426, board(inner), at(171, -4, 31), 1.08, .69)
   const crease = at(345, 1, 36)
   g.face(0xbf652e, [inner[2], inner[3], crease], 1.52, .8)
   g.face(0x8f4421, [inner[4], inner[3], crease], .69, 1.17)
@@ -229,8 +218,8 @@ function swallowtail(g) {
     }
     const upper = [[1, 3], [14, 17], [35, 30], [48, 33], [46, 21], [39, 5], [31, -3], [12, -5], [1, -2]]
     const lower = [[1, -2], [12, -5], [31, -3], [31, -10], [24, -15], [22, -26], [18, -18], [9, -17], [4, -12]]
-    fan(wing, brown, pt(15, 6), upper.map(([a, b]) => pt(a, b)))
-    fan(wing, brown, pt(18, -7), lower.map(([a, b]) => pt(a, b)))
+    wing.band(brown, upper.map(([a, b]) => pt(a, b)), pt(15, 6))
+    wing.band(brown, lower.map(([a, b]) => pt(a, b)), pt(18, -7))
     patch(0xf6871f, [[3, 1], [12, 12], [16, 4]])
     patch(gold, [[14, 14], [25, 23], [20, 10], [18, 5]])
     patch(gold, [[23, 9], [29, 24], [39, 28], [33, 14]])
@@ -281,7 +270,7 @@ function pelt(g, stations, palette, seams = []) {
   for (const [row, offsets] of seams) {
     offsets.forEach((t, j) => {
       const other = edge[row + Math.sign(t)][j]
-      edge[row][j] = edge[row][j].map((v, i) => v + (other[i] - v) * Math.abs(t))
+      edge[row][j] = between(edge[row][j], other, Math.abs(t))
     })
   }
   const point = (s, r, side, lift = 0) => {
@@ -369,17 +358,11 @@ function ear(g, [x, y, z], [a, b], width, pointed = false) {
     center[1] + scale * ((v - .37) * dy - u * dx * r), z + depth * width
   ])
   const outline = ring(1, 0), lip = ring(.83, .37), inside = ring(.57, .43), well = ring(.39, .2)
-  const band = (a, b, ink) => {
-    for (let k = 0; k < a.length; k++) {
-      const j = (k + 1) % a.length
-      g.face(ink, [a[k], a[j], b[j], b[k]], .73, 1.11)
-    }
-  }
-  fan(g, 0x902a18, [center[0], center[1], z - width * .67], outline, .54, 1.27)
-  band(outline, lip, pointed ? 0x54211a : 0x993018)
-  band(lip, inside, 0xef7427)
-  band(inside, well, 0x63231b)
-  fan(g, pointed ? 0x552321 : 0xe87842, [center[0], center[1], z + width * .24], well, .59, 1.15)
+  g.band(0x902a18, outline, [center[0], center[1], z - width * .67], .54, 1.27)
+  g.band(pointed ? 0x54211a : 0x993018, outline, lip, .73, 1.11)
+  g.band(0xef7427, lip, inside, .73, 1.11)
+  g.band(0x63231b, inside, well, .73, 1.11)
+  g.band(pointed ? 0x552321 : 0xe87842, well, [center[0], center[1], z + width * .24], .59, 1.15)
 }
 
 function squirrelHead() {
@@ -405,17 +388,12 @@ function squirrelHead() {
     g.leaf(0xbe4019, p(75, 145, 17), p(116, 163, 6), 13, .3 * side, 3 * side)
     const eye = (x, y, d) => p(52 + x - .38 * (d - 31), 184 + y,
       d + .39 * x - .25 * y - .012 * x * x - .016 * y * y)
-    let last
-    for (const [r, depth, ink] of [[13.4, 28], [13, 32.5, 0x682314], [11.8, 33, 0x96331b],
-      [10.6, 33.7, 0xffc46b], [8, 35, 0x461f14]]) {
-      const ring = Array.from({ length: 14 }, (_, i) => eye(r * Math.cos(i * TAU / 14), r * Math.sin(i * TAU / 14), depth))
-      if (last) for (let i = 0; i < 14; i++) {
-        const j = (i + 1) % 14
-        g.face(ink, [last[i], last[j], ring[j], ring[i]], .91, 1.13)
-      }
-      last = ring
-    }
-    fan(g, 0x231516, eye(0, 0, 36), last)
+    revolve([[28, 13.4], [32.5, 13, 0x682314], [33, 11.8, 0x96331b],
+      [33.7, 10.6, 0xffc46b], [35, 8, 0x461f14], [36, 0, 0x231516]],
+      14, (x, d, y) => eye(x, y, d), (base, rim, [, r, ink]) => {
+        if (r) g.band(ink, base, rim, .91, 1.13)
+        else g.band(ink, base, rim)
+      })
     g.oval(0xfff9df, eye(-4, 5, 35.7), [3.15, 3.3, 1.28], 7, 4)
     g.oval(0xffca7c, eye(4, -4, 35.9), [1.2, 1.3, .6], 6, 3)
     g.leaf(0x9e3517, p(39, 196, 20), p(66, 200, 25), 3, .06, 3 * side)
@@ -517,20 +495,16 @@ function squirrel() {
 // irregular flare at the roots. Saw cuts have their own inset heartwood.
 const cedarBark = [0x924422, 0xc46a32, 0x9e5128, 0x7b371f, 0xb75e30, 0x813a24, 0x693121]
 function timber(g, section, profile, count = 22) {
-  const rows = profile.map(([t, r, , roughness = 1]) => Array.from({ length: count }, (_, i) => {
-    const angle = i * TAU / count
+  const rows = profile.map(([t, r, , roughness = 1]) => circle(count, (angle, i) => {
     const v = r + roughness * (2.5 * Math.sin(i * 24.1) + 1.3 * Math.cos(i * 11.9))
     return section(t, v * Math.cos(angle), v * Math.sin(angle))
   }))
   for (let k = 1; k < rows.length; k++) {
     const [, , ink, , low = 1, high = low] = profile[k]
-    for (let i = 0; i < count; i++) {
-      const j = (i + 1) % count
-      g.face(ink || cedarBark[i % cedarBark.length], [rows[k - 1][i], rows[k - 1][j], rows[k][j], rows[k][i]], low, high)
-    }
+    g.band(ink || cedarBark, rows[k - 1], rows[k], low, high)
   }
-  fan(g, 0x61301f, section(profile[0][0], 0, 0), rows[0], .65)
-  fan(g, 0xb66834, section(profile.at(-1)[0], 0, 0), rows.at(-1))
+  g.band(0x61301f, rows[0], section(profile[0][0], 0, 0), .65)
+  g.band(0xb66834, rows.at(-1), section(profile.at(-1)[0], 0, 0))
   return rows
 }
 
@@ -684,7 +658,7 @@ function trillium(g) {
     const petal = (s, u, d) => [eye[0] + s * Math.cos(angle) - u * Math.sin(angle),
       eye[1] + s * Math.sin(angle) + u * Math.cos(angle), eye[2] + d]
     const rim = [[1, 0, 0], [9, 9, 4], [18, 9, 6], [27, 3, 4], [29, 0, 1], [21, -8, 2], [13, -10, 3]]
-    fan(g, 0xfff6d8, petal(12, 0, 7), rim.map(p => petal(...p)), .82, 1.3)
+    g.band(0xfff6d8, rim.map(p => petal(...p)), petal(12, 0, 7), .82, 1.3)
   }
   g.oval(0xffb224, [390, 52, 46], [6.8, 6.8, 5.8], 9, 5)
   for (let i = 0; i < 6; i++) {
@@ -810,7 +784,7 @@ function foxHead(g) {
     g.leaf(0xfff1ce, p(47, 106, 13), p(106, 131, 26), 23, .1, 18 * s)
     const eye = (x, y, z) => p(x, y, z + .36 * (x - 48) - .22 * (y - 133) - .013 * (x - 48) ** 2)
     const outline = [[36, 131], [42, 136], [48, 138], [58, 138], [54, 131], [49, 127], [42, 128]]
-    fan(g, 0x59211a, eye(47, 133, 27), outline.map(([x, y]) => eye(x, y, 23.7)))
+    g.band(0x59211a, outline.map(([x, y]) => eye(x, y, 23.7)), eye(47, 133, 27))
     g.oval(0x281819, eye(47, 133, 25), [6.5, 4.6, 3.4], 9, 5, .16)
     g.oval(0xfff8d9, eye(44.5, 134.6, 29), [2.3, 1.78, 1.22], 7, 4)
     g.leaf(0x682518, eye(34, 130, 22), eye(60, 138, 23), 4.2, .14, 3 * s)

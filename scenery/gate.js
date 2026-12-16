@@ -1,4 +1,4 @@
-import { craft } from './craft.js'
+import { circle, craft } from './craft.js'
 
 // Work along the roadway (+X towards the city, +Z towards the viewer).
 // Turn the completed span into the bay's coordinates just once.
@@ -8,6 +8,8 @@ const landing = 1.85 * span / .87
 const deck = .225
 const halfWidth = .09
 const saddle = .93
+const sides = [-1, 1]
+const shaftWidth = y => .024 - .006 * y
 
 // Each hanger lands on a truss joint. Pick out the upper of the two
 // approach cables with lamps, then follow the near edge into the city.
@@ -30,28 +32,21 @@ function block(g, x, z, run, width, a, b, cut, inks, low, high) {
     [x + run - cut, y, z - width], [x - run + cut, y, z - width]
   ]
   const foot = ring(a), head = ring(b)
-  for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8
-    g.face(inks[i], [foot[i], foot[j], head[j], head[i]], low, high)
-  }
+  g.band(inks, foot, head, low, high)
   g.face(inks[3], foot, .65)
   g.face(inks[0], head, 1.43)
 }
 
 // Each tiny frosted globe has an amber underside and a creamy crown.
 function lamp(g, x, y, z, r) {
-  const lower = [], upper = []
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2
-    const u = x + r * Math.cos(a), v = z + r * Math.sin(a)
-    lower.push([u, y - r * .5, v])
-    upper.push([u, y + r * .5, v])
-  }
+  const lower = circle(4, a => [x + r * Math.cos(a), y - r * .5, z + r * Math.sin(a)])
+  const upper = lower.map(([u, , v]) => [u, y + r * .5, v])
+  const crown = [x, y + r, z], foot = [x, y - r, z]
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4
     g.face(0xffeea1, [lower[i], lower[j], upper[j], upper[i]], .98, 1.26)
-    g.face(0xffdd87, [upper[i], upper[j], [x, y + r, z]], 1.2, .94)
-    g.face(0xffb443, [lower[i], lower[j], [x, y - r, z]], 1.34, .8)
+    g.face(0xffdd87, [upper[i], upper[j], crown], 1.2, .94)
+    g.face(0xffb443, [lower[i], lower[j], foot], 1.34, .8)
   }
 }
 
@@ -62,7 +57,7 @@ function crossbeam(g, x, y, h, d) {
   block(g, x, 0, d + .002, w, y, y + h, .004, steel, 1.38, .42)
   block(g, x, 0, d + .004, w + .003, y - .002, y + .002, .004, steel, 1.72, 1.24)
   g.box(0xea6436, x - d - .004, x + d + .004, y + h - .002, y + h + .001, -w - .002, w + .002)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const z = side * (halfWidth - d + .004)
     const a = x - d + .004, b = x + d - .004
     const foot = y - .017, tip = z - side * .021
@@ -90,7 +85,7 @@ function tower(g, x) {
   const beams = [
     [.103, .023], [.303, .041], [.45, .04], [.596, .04], [.741, .039], [.849, .04]
   ]
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const z = side * halfWidth
     block(g, x, z, .051, .044, .026, .066, .009, stone, .52, 1.17)
     block(g, x, z, .053, .046, .065, .07, .009, stone, 1.52, 1.23)
@@ -100,15 +95,14 @@ function tower(g, x) {
     // on their leading edge keeps the legs legible against the city.
     let base = .077
     for (const [y, h] of [...beams, [.945, 0]]) {
-      const d = .024 - .006 * y
+      const d = shaftWidth(y)
       block(g, x, z, d, d + .001, base, y, .004, steel, 1.35, .53)
-      for (const sign of [-1, 1]) {
+      for (const sign of sides) {
         const edge = x - d - .002, v = z + sign * (d - .004)
         const crease = v - sign * .003
         g.face(sign < 0 ? 0xff9852 : 0xc23e2d, [[edge, base, v], [edge, base, crease],
           [edge, y, crease], [edge, y, v]], 1.36, .61)
-        g.face(0x9e302c, [[edge, base, crease], [x - d, base, crease],
-          [x - d, y, crease], [edge, y, crease]], 1.1, .67)
+        g.panel(0x9e302c, edge, x - d, base, y, crease, 1.1, .67)
       }
       base = y + h
     }
@@ -120,18 +114,19 @@ function tower(g, x) {
     block(g, x, z, .014, .014, .972, .994, .003, steel, .75, 1.6)
     lamp(g, x - .012, .991, z + .005, .009)
   }
-  for (const [y, h] of beams) crossbeam(g, x, y, h, .024 - .006 * y)
+  for (const [y, h] of beams) crossbeam(g, x, y, h, shaftWidth(y))
 }
 
 function roadway(g) {
-  g.box(0x48243a, approach, landing, .206, deck, -.088, .088)
-  g.box(0xbc6547, approach, landing, deck - .001, deck + .001, -.002, .002)
-  for (const side of [-1, 1]) {
+  const rail = (ink, y, h, z, w) => g.box(ink, approach, landing, y, h, z - w, z + w)
+  rail(0x48243a, .206, deck, 0, .088)
+  rail(0xbc6547, deck - .001, deck + .001, 0, .002)
+  for (const side of sides) {
     const z = side * halfWidth
-    g.box(0x942f2f, approach, landing, .204, .22, z - .007, z + .007)
-    g.box(side > 0 ? 0xf46435 : 0xbb4229, approach, landing, .218, .23, z - .009, z + .009)
-    g.box(side > 0 ? 0xff9b4e : 0xdd602d, approach, landing, .229, .233, z - .006, z + .006)
-    g.box(0x62263a, approach, landing, .162, .169, z - .003, z + .003)
+    rail(0x942f2f, .204, .22, z, .007)
+    rail(side > 0 ? 0xf46435 : 0xbb4229, .218, .23, z, .009)
+    rail(side > 0 ? 0xff9b4e : 0xdd602d, .229, .233, z, .006)
+    rail(0x62263a, .162, .169, z, .003)
   }
 
   // Open Warren trusses on both edges of the road. Transverse floor beams
@@ -141,12 +136,11 @@ function roadway(g) {
     for (let i = 0; i < bays; i++) {
       const x = a + i * pitch, mid = x + pitch / 2
       if (i % 2) g.box(0x662538, mid - .004, mid + .004, .165, .174, -halfWidth, halfWidth)
-      for (const side of [-1, 1]) {
+      for (const side of sides) {
         const z = side * halfWidth
         const ink = side > 0 ? 0xd54f36 : 0x652438
-        for (const u of [x, x + pitch]) {
-          g.beam(ink, [mid, .166, z], [u, .21, z], .009, .007)
-        }
+        const joint = [mid, .166, z]
+        for (const u of [x, x + pitch]) g.beam(ink, joint, [u, .21, z], .009, .007)
         if (side > 0) {
           const v = z + .0045
           g.face(0xed6d45, [[mid - .007, .164, v], [mid + .007, .164, v],
@@ -174,15 +168,11 @@ function cable(g, side, { a, b, bays, lights, low, lowAt }) {
     const x = a + (b - a) * t, y = low + curve * (t - lowAt) ** 2
     const slope = 2 * curve * (t - lowAt) / (b - a)
     const up = r / Math.hypot(1, slope)
-    const ring = []
-    for (let j = 0; j < 6; j++) {
-      const angle = j * Math.PI / 3, v = up * Math.cos(angle)
-      ring.push([x - v * slope, y + v, z + r * Math.sin(angle)])
-    }
-    if (last) for (let j = 0; j < 6; j++) {
-      const k = (j + 1) % 6
-      g.face(inks[j], [last[j], last[k], ring[k], ring[j]], i % 2 ? hot : .65, i % 2 ? .65 : hot)
-    }
+    const ring = circle(6, angle => {
+      const v = up * Math.cos(angle)
+      return [x - v * slope, y + v, z + r * Math.sin(angle)]
+    })
+    if (last) g.band(inks, last, ring, i % 2 ? hot : .65, i % 2 ? .65 : hot)
     last = ring
     if (i === 0 || i === 2 * bays || i % 2) continue
     const radius = lit ? .0035 : .0023
@@ -198,7 +188,7 @@ export function create() {
   const g = craft()
   roadway(g)
   for (const x of [0, span]) tower(g, x)
-  for (const section of sections) for (const side of [-1, 1]) cable(g, side, section)
+  for (const section of sections) for (const side of sides) cable(g, side, section)
   const gate = g.mesh(false)
   gate.geometry.rotateY(Math.atan2(2.15, .87))
   return gate

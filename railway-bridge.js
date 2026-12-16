@@ -20,6 +20,13 @@ function rails(box, a, b) {
   }
 }
 
+function arch(count, stone) {
+  for (let i = 0; i < count; i++) {
+    const key = i === (count - 1) / 2
+    stone(Math.PI * i / count, Math.PI * (i + 1) / count, key, voussoirs[i % voussoirs.length], i)
+  }
+}
+
 // Continue the rails and the lined opening into the rock. The darker back
 // wall hides each section of the train before the model retires it.
 function tunnel(side) {
@@ -28,10 +35,7 @@ function tunnel(side) {
   const mouth = (t, r, x) => [x, spring + Math.sin(t) * r, Math.cos(t) * r]
   const radius = .725
   const wall = .98
-  const count = 13
-  for (let i = 0; i < count; i++) {
-    const a = i * Math.PI / count, b = (i + 1) * Math.PI / count
-    const key = i === 6
+  arch(13, (a, b, key, ink) => {
     const leading = key ? -.138 : -.085
     const outer = key ? .966 : .915
     const p = mouth(a, radius, 0), q = mouth(b, radius, 0)
@@ -39,9 +43,9 @@ function tunnel(side) {
     face(0x403034, [lip, end, mouth(b, radius, recess), mouth(a, radius, recess)], 1, .09)
     face(0x78432e, [p, q, [0, 2.15, q[2]], [0, 2.15, p[2]]], .69, 1.18)
     const s = mouth(a + .009, radius, leading), t = mouth(b - .009, radius, leading)
-    face(voussoirs[i % 7], [lip, end, t, s], .045, .42)
-    face(key ? 0xffcb89 : voussoirs[i % 7], [s, t, mouth(b - .009, outer, leading), mouth(a + .009, outer, leading)], .72, 1.21)
-  }
+    face(ink, [lip, end, t, s], .045, .42)
+    face(key ? 0xffcb89 : ink, [s, t, mouth(b - .009, outer, leading), mouth(a + .009, outer, leading)], .72, 1.21)
+  })
   for (const sign of [-1, 1]) {
     const low = sign < 0 ? -wall : radius, high = sign < 0 ? -radius : wall
     box(0x6f4437, 0, recess, -.14, 2.15, low, high)
@@ -92,7 +96,7 @@ function tunnel(side) {
   }
   const portal = mesh()
   portal.scale.x = side
-  portal.position.x = side === 1 ? east : west
+  portal.position.x = side * east
   return portal
 }
 
@@ -109,8 +113,8 @@ export function viaduct() {
 
 function span(width, central = false) {
   const { face, panel, box, mesh } = metalwork()
-  const r = width * .5 - .30
-  const count = central ? 23 : 17
+  const foot = .30
+  const r = width * .5 - foot
   const curve = (t, radius, z) => [
     -(r + radius) * Math.cos(t),
     spring + (rise + radius) * Math.sin(t),
@@ -120,11 +124,7 @@ function span(width, central = false) {
   // Stagger the joints under the vault. One mortar face backs each row,
   // with the warm light from each edge fading towards the middle.
   const light = z => .6 + .72 * (z / depth) ** 2 - z * .21
-  for (let i = 0; i < count; i++) {
-    const a = Math.PI * i / count
-    const b = Math.PI * (i + 1) / count
-    const key = i === (count - 1) / 2
-    const c = voussoirs[i % voussoirs.length]
+  arch(central ? 23 : 17, (a, b, key, ink, i) => {
     const shade = .66 - .25 * Math.sin((a + b) / 2)
     const courses = i % 2 ? 3 : 4
     face(0x693831, [curve(a, 0, depth), curve(b, 0, depth), curve(b, 0, -depth), curve(a, 0, -depth)], shade)
@@ -159,18 +159,17 @@ function span(width, central = false) {
         continue
       }
       const start = curve(left, w - .018, out), end = curve(right, w - .018, out)
-      face(c, [s, t, end, start], .79, 1.13)
+      face(ink, [s, t, end, start], .79, 1.13)
       face(0xffdc92, [start, end, u, v], .88, 1.18)
     }
-  }
+  })
 
   for (const side of [-1, 1]) {
     const edge = side * width / 2
-    const opening = side * r
     // The arch feet run below grade. Narrow stepped ledges and a pilaster
     // stand proud of the masonry on every pier.
-    box(0x975438, Math.min(edge, opening), Math.max(edge, opening), -3.9, bed, -depth, depth)
     for (const [bottom, top, reach, z, dye] of [
+      [-3.9, bed, foot, depth, 0x975438],
       [-3.91, -1.91, .38, .75, 0x754536], [-1.95, -1.85, .41, .79, 0xce8851],
       [-1.66, -1.58, .35, .75, 0x8d4b31], [-1.58, -1.52, .37, .79, 0xe2a468],
       [-1.52, -.21, .152, .75, 0xbd7349], [-.34, -.22, .22, .78, 0xdf9d5e]

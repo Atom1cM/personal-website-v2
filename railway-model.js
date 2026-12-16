@@ -1,5 +1,5 @@
 import { Box3, Group, Vector3 } from 'three'
-import { length, lerp, path, smooth, TAU, trailScale } from './route.js'
+import { length, lerp, path, smooth, smoothBand, TAU, trailScale } from './route.js'
 import { metalwork, surface } from './railway-geometry.js'
 import { east, recess, viaduct, west } from './railway-bridge.js'
 import { coach, coachLength, locomotive } from './railway-train.js'
@@ -8,35 +8,32 @@ function steam() {
   const { face, mesh } = metalwork()
   // Warm white folds above blue-grey undersides. Three intersecting lobes
   // expand as they rise and break into smaller wisps behind the cab.
-  function puff(x, y, z, r) {
-    const count = 9
-    const levels = [[-.84, .21], [-.61, .76], [-.15, 1], [.53, .82], [.88, .44], [.99, .04]]
-    const inks = [0xb7cbc2, 0xd7dfcb, 0xfff5d5, 0xfffbe7, 0xfffae4]
-    function point(i, j) {
-      const theta = i * TAU / count + j * .19
-      const [h, radius] = levels[j]
-      return [x + Math.cos(theta) * radius * r, y + h * r, z + Math.sin(theta) * radius * r]
-    }
-    for (let j = 0; j < levels.length - 1; j++) {
-      for (let i = 0; i < count; i++) {
-        face(inks[j], [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)], .93, 1.05)
+  const sides = 9
+  const levels = [[-.84, .21], [-.61, .76, 0xb7cbc2], [-.15, 1, 0xd7dfcb],
+    [.53, .82, 0xfff5d5], [.88, .44, 0xfffbe7], [.99, .04, 0xfffae4]]
+  for (const [x, y, z, r] of [[0, 0, 0, .98], [-.85, -.22, -.17, .72], [.63, -.27, .45, .62]]) {
+    let last
+    for (let j = 0; j < levels.length; j++) {
+      const [h, radius, ink] = levels[j]
+      const ring = []
+      for (let i = 0; i <= sides; i++) {
+        const theta = i * TAU / sides + j * .19
+        ring.push([x + Math.cos(theta) * radius * r, y + h * r, z + Math.sin(theta) * radius * r])
+        if (last && i) face(ink, [last[i - 1], last[i], ring[i], ring[i - 1]], .93, 1.05)
       }
+      last = ring
     }
   }
-  puff(0, 0, 0, .98)
-  puff(-.85, -.22, -.17, .72)
-  puff(.63, -.27, .45, .62)
   return mesh(false)
 }
 
 export function buildRailway(scene, crossing, castsShadow) {
-  const track = new Group()
   const train = new Group()
+  const track = new Group().add(train)
   track.rotation.y = .41
   track.position.set(...crossing)
   track.updateMatrix()
   track.matrixAutoUpdate = false
-  track.add(train)
   scene.add(track)
   // The track and its masonry never move. Cache each section's world
   // bounds once, including the mirrored tunnel on the west bank.
@@ -51,9 +48,8 @@ export function buildRailway(scene, crossing, castsShadow) {
   const vapour = steam()
   const clouds = Array.from({ length: 8 }, () => surface(vapour.geometry, vapour.style))
   engine.unit.add(...clouds)
-  train.add(engine.unit, engine.tender)
   const cars = Array.from({ length: 4 }, (_, i) => coach(i, i === 3))
-  train.add(...cars)
+  train.add(engine.unit, engine.tender, ...cars)
   const home = (-path(3 * length) * trailScale - crossing[0]) / Math.cos(track.rotation.y)
   const engineBounds = new Box3(new Vector3(-2.14, 0, -.56), new Vector3(3, 2.25, .56))
   const trainBox = new Box3()
@@ -66,10 +62,11 @@ export function buildRailway(scene, crossing, castsShadow) {
     }
     return visible || cast
   }
-  function trainInView(part, view, bounds = part.geometry.boundingBox) {
+  function placeCar(view, part, x, front, back, bounds = part.geometry.boundingBox) {
     // Each section translates along the track. Only its children rotate or scale.
-    trainBox.copy(bounds).translate(part.position).applyMatrix4(track.matrix)
-    return visibleOrCasting(part, view, trainBox)
+    part.position.x = x
+    part.visible = x + back > exit && x + front < entry &&
+      visibleOrCasting(part, view, trainBox.copy(bounds).translate(part.position).applyMatrix4(track.matrix))
   }
   const firstCoach = 3.29
   const entry = east + recess
@@ -104,28 +101,23 @@ export function buildRailway(scene, crossing, castsShadow) {
     const approach = position < 3 ? smooth(-time, .58, 3.61) : 0
     const front = lerp(arrival - distance, start, approach)
     const offset = front - Math.floor((front - finish) / loop) * loop
-    engine.unit.position.x = offset
-    engine.unit.visible = offset + 1.8 > exit && offset - 2.14 < entry && trainInView(engine.unit, view, engineBounds)
-    engine.tender.position.x = offset
-    engine.tender.visible = offset + 3.33 > exit && offset + 1.66 < entry && trainInView(engine.tender, view)
+    placeCar(view, engine.unit, offset, -2.14, 1.8, engineBounds)
+    placeCar(view, engine.tender, offset, 1.66, 3.33)
     for (let i = 0; i < cars.length; i++) {
-      const car = cars[i]
-      const x = offset + firstCoach + coachLength * i
-      car.position.x = x
-      car.visible = x + coachLength > exit && x - .23 < entry && trainInView(car, view)
+      placeCar(view, cars[i], offset + firstCoach + coachLength * i, -.23, coachLength)
     }
     if (!engine.unit.visible) return engine.tender.visible || cars.some(car => car.visible)
     engine.roll(arrival - front)
     // A shorter, flatter plume leaves room for the text as the camera
     // closes in. It expands again for the view from beneath the bridge.
-    const breeze = smooth(position, 2.97, 3.145) * (1 - smooth(position, 3.15, 3.35))
+    const breeze = smoothBand(position, 2.97, 3.145, 3.15, 3.35)
     const plume = 1 - .51 * breeze * smooth(camera.aspect, .57, .97)
     for (let i = 0; i < clouds.length; i++) {
       const t = (time * 2.63 + i) / clouds.length
       const age = t - Math.floor(t)
       const puff = clouds[i]
       const x = -1.206 + 3.53 * plume * age ** 1.46
-      const open = smooth(offset + x, west, west + .8) * (1 - smooth(offset + x, east - .8, east))
+      const open = smoothBand(offset + x, west, west + .8, east - .8, east)
       // A recycled puff starts inside the rim instead of flashing into
       // view at full width against the dark tunnel.
       const birth = smooth(age, 0, .035)

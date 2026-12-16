@@ -1,16 +1,18 @@
 import { loadRailway, prepareOpening } from './art.js'
-import { indexFromURL, last, sections } from './address.js'
+import { indexFromURL, last, sections, select } from './address.js'
+import terrainUrl from './terrain.worker.js?worker&url'
 
 // The article is the page. Add the walk only for readers who want it and
 // have a working 3D context. A direct story link never fetches the renderer.
 const root = document.documentElement
-const resume = document.querySelector('.resume')
-const initial = indexFromURL()
+const resume = select('.resume')
 const session = new AbortController()
+const { signal } = session
 
 if (root.classList.contains('trail')) {
-  const scene = document.querySelector('#landscape')
-  const canvas = scene.content.querySelector('canvas')
+  const scene = select('#landscape')
+  const { content } = scene
+  const canvas = content.querySelector('canvas')
   let context
   try {
     context = window.WebGL2RenderingContext && canvas.getContext('webgl2', { alpha: true, antialias: true })
@@ -18,44 +20,44 @@ if (root.classList.contains('trail')) {
     // A privacy setting can block context creation entirely.
   }
   if (context) {
+    const initial = indexFromURL()
     // Start the visible evening landscape before inserting the scene.
     // CSS shares this request and still selects the painting on rotation.
     if (initial >= 5) {
       const portrait = matchMedia('(max-aspect-ratio: 9/10)').matches
       const painting = new Image()
       painting.fetchPriority = 'high'
-      painting.src = initial === 7
+      painting.src = initial === last
         ? new URL('./assets/level/night.webp', import.meta.url).href
         : new URL(`./assets/web/alpenglow-${portrait ? 'phone' : 'wide'}.webp`, import.meta.url).href
     }
     // An empty, broken picture can otherwise draw a rule across the sky.
     // Reveal the ridge as soon as it loads, even before the engine is ready.
-    const ridge = scene.content.querySelector('.spires img')
+    const ridge = content.querySelector('.spires img')
     ridge.addEventListener('load', () => { ridge.hidden = false })
     ridge.addEventListener('error', () => { ridge.hidden = true })
     // The ridge is the largest painting on a daytime opening. At camp
     // and at the summit, leave the hidden daytime layers unfetched.
     if (initial >= 6) {
-      const sky = scene.content.querySelector('.skyline')
-      sky.hidden = true
-      for (const image of scene.content.querySelectorAll('.spires img, .cloud')) image.loading = 'lazy'
-      if (initial === 7) scene.content.querySelector('.sun img').loading = 'lazy'
+      content.querySelector('.skyline').hidden = true
+      for (const image of content.querySelectorAll('.spires img, .cloud')) image.loading = 'lazy'
+      if (initial === last) content.querySelector('.sun img').loading = 'lazy'
     }
-    scene.replaceWith(scene.content)
+    scene.replaceWith(content)
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault()
       // No working scene exists to restore during initial shader linking.
       if (root.classList.contains('starting')) return readStory()
       root.classList.add('interrupted')
-    }, { signal: session.signal })
-    canvas.addEventListener('webglcontextrestored', () => root.classList.remove('interrupted'), { signal: session.signal })
-    const { key, models } = prepareOpening(initial, document.querySelector('.pose'))
+    }, { signal })
+    canvas.addEventListener('webglcontextrestored', () => root.classList.remove('interrupted'), { signal })
+    const { key, models } = prepareOpening(initial, select('.pose'))
     // A direct link to the pass needs the railway in the opening frame.
     // On every other route it loads only when the reader approaches TD.
     const railway = sections[initial].id === 'td' && loadRailway()
-    const trail = import('./trail.js').then(module => module.prepareTrail(context, key, session.signal, readStory))
+    const trail = import('./trail.js').then(module => module.prepareTrail(context, key, signal, readStory))
     Promise.all([trail, loadTerrain(), railway, models]).then(([start, terrain]) => {
-      if (!session.signal.aborted) start(terrain)
+      if (!signal.aborted) start(terrain)
     }).catch(readStory)
   } else readStory()
 } else {
@@ -64,15 +66,15 @@ if (root.classList.contains('trail')) {
 }
 
 function readStory(error) {
-  if (session.signal.aborted) return
+  if (signal.aborted) return
   if (error) console.warn('The illustrated trail is unavailable. Opening the story.', error)
   const leavingControl = document.activeElement?.closest('.skip, .map-button, .route, .advance, #map')
   session.abort()
   root.className = ''
-  document.getElementById('landscape')?.remove()
+  select('#landscape')?.remove()
   document.title = 'Lucas Daniel · My story'
-  const about = document.querySelector('.about')
-  const header = document.querySelector('header')
+  const about = select('.about')
+  const header = select('header')
   about.search = '?view=story'
   // A larger default font or extra text spacing can wrap the return links.
   // Keep the bookmarked heading just below the full sticky header.
@@ -134,14 +136,13 @@ function readStory(error) {
 async function loadTerrain() {
   let worker
   try {
-    worker = new Worker(new URL('./terrain.worker.js', import.meta.url), { type: 'module' })
+    worker = new Worker(terrainUrl, { type: 'module' })
     return await new Promise((resolve, reject) => {
       worker.onmessage = event => resolve(event.data)
-      worker.onerror = reject
-      worker.onmessageerror = reject
+      worker.onerror = worker.onmessageerror = reject
     })
   } catch {
-    const { buildTerrain } = await import('./terrain.js')
+    const { buildTerrain } = await import(/* @vite-ignore */ terrainUrl)
     return buildTerrain()
   } finally {
     worker?.terminate()

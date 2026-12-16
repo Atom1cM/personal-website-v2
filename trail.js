@@ -4,35 +4,37 @@ import { select, sections, indexFromURL, last, setAddress, cancelAddress } from 
 import { smooth, lerp, walkDuration, walkPosition } from './route.js'
 
 const quickFinish = 850
+const root = document.documentElement
 const number = index => String(index + 1).padStart(2, '0')
 const limit = n => Math.max(0, Math.min(last, n))
-const nearest = n => Math.round(n)
-const next = n => n >= last - .035 ? 0 : Math.floor(n + .035) + 1
+const adjacent = (from, direction) => direction > 0 ? Math.floor(from + .035) + 1 : Math.ceil(from - .035) - 1
+const next = n => n >= last - .035 ? 0 : adjacent(n, 1)
 
 // A visitor can choose instant steps for this tab. A system preference
 // for reduced motion always wins, including after a live settings change.
-function motionPreference(signal) {
+function motionPreference(on) {
   const system = matchMedia('(prefers-reduced-motion: reduce)')
   const button = select('.motion')
   const reduced = new EventTarget()
   let still = false
   try { still = sessionStorage.getItem('trail-motion') === 'off' } catch {}
   function update() {
-    reduced.matches = still || system.matches
-    document.documentElement.classList.toggle('still', reduced.matches)
+    const forced = system.matches
+    reduced.matches = still || forced
+    root.classList.toggle('still', reduced.matches)
     button.setAttribute('aria-pressed', String(!reduced.matches))
-    if (system.matches && document.activeElement === button) select('.close').focus()
-    button.disabled = system.matches
-    select('.motion-status').hidden = !system.matches
-    button.title = system.matches ? 'Reduced motion is enabled on this device' : ''
+    if (forced && document.activeElement === button) select('.close').focus()
+    button.disabled = forced
+    select('.motion-status').hidden = !forced
+    button.title = forced ? 'Reduced motion is enabled on this device' : ''
     reduced.dispatchEvent(new Event('change'))
   }
-  button.addEventListener('click', () => {
+  on(button, 'click', () => {
     still = !still
     try { sessionStorage.setItem('trail-motion', still ? 'off' : 'on') } catch {}
     update()
-  }, { signal })
-  system.addEventListener('change', update, { signal })
+  })
+  on(system, 'change', update)
   update()
   return reduced
 }
@@ -46,7 +48,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   const map = select('#map')
   const advance = select('.advance')
   const touchScreen = matchMedia('(pointer: coarse)')
-  const reduced = motionPreference(signal)
+  const reduced = motionPreference(on)
   const siteTitle = document.title
   const counter = select('.counter')
   const announcement = select('.announcement')
@@ -85,8 +87,8 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     history.scrollRestoration = restoration
   }, { once: true })
 
-  function on(target, type, handler, options) {
-    target?.addEventListener(type, handler, { ...options, signal })
+  function on(target, events, handler, options) {
+    for (const type of events.split(' ')) target?.addEventListener(type, handler, { ...options, signal })
   }
 
   // Centres of the numbered stops and miniature landmarks on the 360 × 512 map.
@@ -95,9 +97,9 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     [62, 226, 99, 245], [130, 160, 67, 129], [259, 146, 292, 121], [224, 65, 224, 65]
   ]
   const route = select('.route')
+  const stops = select('#stops')
   const bends = [-1, 8, -8, 6, -2, 9, -8, 2]
   const chapters = sections.map((copy, index) => {
-    const { id } = copy
     const heading = copy.querySelector('h1, h2')
     // Each stop is the only page heading during a walk. In the continuous
     // story the original h1 and h2 hierarchy still applies.
@@ -105,7 +107,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     const title = heading.textContent
     const label = copy.dataset.label || title
     const pin = document.createElement('a')
-    pin.href = '#' + id
+    pin.href = '#' + copy.id
     pin.tabIndex = 0
     pin.setAttribute('aria-label', number(index) + ' ' + label)
     pin.innerHTML = `<span>${number(index)} · ${label}</span>`
@@ -116,7 +118,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     link.style.cssText = `--x:${x}; --y:${y}; --sx:${sx}; --sy:${sy}`
     link.innerHTML = `<b>${number(index)}</b> <i class="stamp" aria-hidden="true"></i> <span class="map-label">${label}</span>
       <span class="plot" data-index="${index + 1}" aria-hidden="true"></span>`
-    select('#map nav').append(link)
+    stops.append(link)
     return { copy, pin, link, label, title }
   })
 
@@ -144,12 +146,17 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   on(route, 'click', navigate)
   on(map, 'click', navigate)
 
+  function hide(copy) {
+    if (copy.contains(document.activeElement)) advance.focus({ preventScroll: true })
+    if (!copy.hidden) copy.hidden = true
+  }
+
   function activate(index) {
     current = index
     locator.dataset.stop = index + 1
     chapters.forEach(({ copy, pin, link }, i) => {
       const active = index === i
-      if (!active && copy.contains(document.activeElement)) advance.focus({ preventScroll: true })
+      if (!active) hide(copy)
       copy.inert = !active
       for (const anchor of [pin, link]) {
         if (active) anchor.setAttribute('aria-current', 'step')
@@ -203,26 +210,20 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     // stay put. A new destination can still change the button at rest.
     if (position === captionPosition && travel?.to === buttonTarget) return
     captionPosition = position
-    const index = nearest(position)
-    if (current === -1) document.documentElement.classList.remove('starting')
+    const index = Math.round(position)
+    if (current === -1) root.classList.remove('starting')
     if (index !== current) activate(index)
     progress(position)
-    updateButton()
-    // Leave room for the sun above the fading text on landscape phones.
-    const lift = Math.min(104, height * .1)
-    for (const [order, copy] of sections.entries()) {
-      const distance = Math.abs(order - position)
-      if (distance >= .18) {
-        if (!copy.hidden) {
-          if (copy.contains(document.activeElement)) advance.focus({ preventScroll: true })
-          copy.hidden = true
-        }
-        continue
-      }
+    if (!travel) updateButton()
+    const copy = sections[index]
+    const distance = Math.abs(index - position)
+    if (distance < .18) {
+      // Leave room for the sun above the fading text on landscape phones.
+      const lift = Math.min(104, height * .1)
       copy.hidden = false
       copy.style.opacity = 1 - smooth(distance, .046, .18)
       copy.style.transform = `translate3d(0,${-distance * lift}px,0)`
-    }
+    } else if (!copy.hidden) hide(copy)
     if (!travel && position === index) arrive(index)
   }
 
@@ -231,21 +232,16 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     const elapsed = Math.max(0, time - lastTime)
     lastTime = time
     const previous = position
-    if (map.open) {
-      render()
-      return
-    }
+    if (map.open) return render()
     if (travel) {
       const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (time - travel.start) / travel.duration))
-      position = walkPosition(travel.from, travel.to, t)
-      if (t === 1) {
-        position = travel.to
-        travel = null
-      }
+      position = t === 1 ? travel.to : walkPosition(travel.from, travel.to, t)
+      if (t === 1) travel = null
       scrollToPosition()
     } else if (viewportReady()) {
       const target = limit(scrollY / height)
-      const rest = Math.abs(target - nearest(target)) * height < 1 ? nearest(target) : target
+      const stop = Math.round(target)
+      const rest = Math.abs(target - stop) * height < 1 ? stop : target
       const delta = rest - position
       if (document.hidden || reduced.matches || Math.abs(delta) < .0002) position = rest
       else position += delta * (1 - Math.exp(-elapsed / 70))
@@ -261,8 +257,8 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     if (frame == null && !signal.aborted) frame = requestAnimationFrame(draw)
   }
 
-  function scrollToPosition() {
-    window.scrollTo({ top: position * height, behavior: 'instant' })
+  function scrollToPosition(target = position) {
+    window.scrollTo({ top: target * height, behavior: 'instant' })
   }
 
   function resize() {
@@ -296,13 +292,6 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     arrival = null
   }
 
-  function land(index, source) {
-    if (source === 'shortcut') setAddress(sections[index].id, true)
-    position = index
-    scrollToPosition()
-    render()
-  }
-
   // Cut directly to shortcuts, without downloading every scene on the way.
   // Only the destination title lifts into place. The previous chapter and
   // its WebGL canvas never need to be captured or overlaid on the new view.
@@ -310,7 +299,10 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     const changed = index !== position
     touch = null
     interrupt()
-    land(index, source)
+    if (source === 'shortcut') setAddress(sections[index].id, true)
+    position = index
+    scrollToPosition()
+    render()
     if (!signal.aborted && changed && !reduced.matches && source !== 'skip') {
       arrival = sections[index].animate([
         { opacity: 0, translate: '0 10px' },
@@ -320,29 +312,25 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   }
 
   function walkTo(index, maxDuration = Infinity) {
-    const destination = limit(index)
-    const span = Math.abs(destination - position)
+    const to = limit(index)
+    if (reduced.matches || magnified() || Math.abs(to - position) < .002) return jumpTo(to, 'skip')
     touch = null
     interrupt()
-    if (reduced.matches || magnified() || span < .002) {
-      land(destination)
-      return
-    }
     try {
-      scene.prepare(destination, position)
+      scene.prepare(to, position)
     } catch (error) {
       return readStory(error)
     }
-    const duration = walkDuration(position, destination)
-    travel = { start: performance.now(), from: position, to: destination, duration: Math.min(duration, maxDuration) }
+    const duration = Math.min(walkDuration(position, to), maxDuration)
+    travel = { start: performance.now(), from: position, to, duration }
     updateButton()
     schedule()
   }
 
-  function step(forward) {
+  function step(direction) {
     // A second deliberate input shortens this leg. Never stack destinations
     // or restart a nearly finished walk on repeated wheel events.
-    if (travel && Math.sign(travel.to - position) === (forward ? 1 : -1)) {
+    if (travel && Math.sign(travel.to - position) === direction) {
       const now = performance.now()
       if (travel.start + travel.duration - now > quickFinish) {
         travel = { from: position, to: travel.to, start: now, duration: quickFinish }
@@ -351,19 +339,17 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     }
     // A walk can start just shy of its origin as scrolling settles. Reverse
     // to that stop even before the camera crosses its exact position.
-    if (travel) return walkTo(travel.to + (forward ? 1 : -1))
-    walkTo(forward ? Math.floor(position + .035) + 1 : Math.ceil(position - .035) - 1)
+    walkTo(adjacent(travel?.to ?? position, direction))
   }
 
   const switchMap = select('.switch-map')
-  const stops = select('#stops')
   const caption = select('.map-current')
   function describeStop(link) {
     // Remember the route choice across rotation, but leave the live region
     // untouched while the dialog is closed or CSS is showing the list.
     if (!map.open || !map.classList.contains('visual') || !switchMap.offsetWidth) return
     const index = link ? indexFromURL(link.hash) : current
-    const message = number(index) + ' · ' + chapters[index].label
+    const message = chapters[index].pin.textContent
     if (caption.textContent !== message) caption.textContent = message
   }
   on(stops, 'focusin', event => describeStop(event.target))
@@ -425,16 +411,15 @@ function start(graphics, terrain, openingPose, signal, readStory) {
 
   on(window, 'keydown', event => {
     if (map.open || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
-    const space = event.key === ' '
+    const { key } = event
+    const space = key === ' '
     if (space && event.target.closest?.('button, a')) return
-    const forward = ['ArrowDown', 'ArrowRight', 'PageDown'].includes(event.key) || (space && !event.shiftKey)
-    const backward = ['ArrowUp', 'ArrowLeft', 'PageUp'].includes(event.key) || (space && event.shiftKey)
-    if (!forward && !backward && !['Home', 'End'].includes(event.key)) return
+    const forward = space ? !event.shiftKey : ['ArrowDown', 'ArrowRight', 'PageDown'].includes(key)
+    if (!forward && !space && !['ArrowUp', 'ArrowLeft', 'PageUp', 'Home', 'End'].includes(key)) return
     event.preventDefault()
     if (event.repeat) return
-    if (event.key === 'Home') jumpTo(0)
-    else if (event.key === 'End') jumpTo(last)
-    else step(forward)
+    if (key === 'Home' || key === 'End') jumpTo(key === 'Home' ? 0 : last)
+    else step(forward ? 1 : -1)
   })
 
   on(window, 'wheel', event => {
@@ -442,22 +427,16 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     if (event.cancelable) event.preventDefault()
     // A trackpad can report a few pixels in the opposite direction at
     // the end of a flick. Require a deliberate movement in either direction.
-    if (event.timeStamp - wheelTime > 150) {
-      wheelSign = 0
-      wheelDistance = 0
-    }
+    if (event.timeStamp - wheelTime > 150) wheelSign = wheelDistance = 0
     wheelTime = event.timeStamp
     const sign = Math.sign(event.deltaY)
-    if (sign === wheelSign) {
-      wheelDistance = 0
-      return
-    }
     if (Math.sign(wheelDistance) !== sign) wheelDistance = 0
+    if (sign === wheelSign) return
     wheelDistance += event.deltaY
     if (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(wheelDistance) < 8) return
     wheelSign = sign
     wheelDistance = 0
-    step(sign > 0)
+    step(sign)
   }, { passive: false })
 
   const magnified = () => window.visualViewport?.scale > 1
@@ -467,65 +446,56 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   // A pinch changes the part of the page in view. While zoomed, panning
   // should move the viewport without advancing or fading the chapter.
   on(window.visualViewport, 'resize', () => {
-    const root = document.documentElement
     const zoomed = magnified()
     if (root.classList.contains('magnified') === zoomed) return
     root.classList.toggle('magnified', zoomed)
     if (zoomed) {
       touch = null
       interrupt()
-      position = nearest(position)
+      position = Math.round(position)
     } else scrollToPosition()
     schedule()
   })
 
   // Keep native panning, horizontal gestures and pinch zoom. Take over on
   // release so inertia from one quick flick cannot skip several chapters.
-  on(window, 'touchstart', event => {
-    touch = !map.open && !magnified() && event.touches.length === 1
-      ? { x: event.touches[0].clientX, y: event.touches[0].clientY, origin: scrollY / height } : null
+  on(window, 'touchstart', ({ touches }) => {
+    touch = !map.open && !magnified() && touches.length === 1
+      ? { x: touches[0].clientX, y: touches[0].clientY, origin: scrollY / height } : null
   }, { passive: true })
-  on(window, 'touchmove', event => {
-    if (!touch || touch.dragging || event.touches.length !== 1) return
-    const finger = event.touches[0]
+  on(window, 'touchmove', ({ touches }) => {
+    if (!touch || touch.dragging || touches.length !== 1) return
+    const finger = touches[0]
     const vertical = Math.abs(finger.clientY - touch.y)
     if (vertical < 6 || vertical <= Math.abs(finger.clientX - touch.x)) return
     touch.destination = travel?.to
     interrupt()
     touch.dragging = true
   }, { passive: true })
-  for (const type of ['touchend', 'touchcancel']) {
-    on(window, type, event => {
-      if (!touch || event.touches.length) return
-      const { x, y, origin, dragging, destination } = touch
-      touch = null
-      if (!dragging || map.open || magnified()) return
-      const end = event.changedTouches[0]
-      if (type === 'touchcancel' || !end || Math.abs(end.clientX - x) >= Math.abs(end.clientY - y)) {
-        walkTo(destination ?? nearest(origin))
-        return
-      }
-      const swipe = (y - end.clientY) / height
-      // Repeated swipes on a walk should finish that leg. Rounding a
-      // small second drag to the nearest stop can send it backwards.
-      if (destination != null && (Math.abs(swipe) < .12 || (destination - origin) * swipe > 0)) {
-        walkTo(destination, (destination - origin) * swipe > 0 ? quickFinish : Infinity)
-        return
-      }
-      if (destination != null) return walkTo(destination + (swipe > 0 ? 1 : -1))
-      const delta = reduced.matches ? swipe : scrollY / height - origin
-      const target = Math.abs(delta) < .12 ? nearest(origin + delta)
-        : delta > 0 ? Math.floor(origin + .035) + 1 : Math.ceil(origin - .035) - 1
-      walkTo(target)
-    }, { passive: true })
-  }
+  on(window, 'touchend touchcancel', event => {
+    if (!touch || event.touches.length) return
+    const { x, y, origin, dragging, destination } = touch
+    touch = null
+    if (!dragging || map.open || magnified()) return
+    const end = event.changedTouches[0]
+    if (event.type === 'touchcancel' || !end || Math.abs(end.clientX - x) >= Math.abs(end.clientY - y)) {
+      return walkTo(destination ?? Math.round(origin))
+    }
+    const swipe = (y - end.clientY) / height
+    // Repeated swipes on a walk should finish that leg. Rounding a
+    // small second drag to the nearest stop can send it backwards.
+    if (destination != null && (destination - origin) * swipe > 0) return walkTo(destination, quickFinish)
+    const delta = destination != null || reduced.matches ? swipe : scrollY / height - origin
+    if (Math.abs(delta) < .12) return walkTo(destination ?? Math.round(origin + delta))
+    walkTo(adjacent(destination ?? origin, delta))
+  }, { passive: true })
   // A scrollbar, a browser command or assistive software can place the
   // viewport between two stops. Only settle once native input has ended.
   function settle() {
     clearTimeout(settleTimer)
     if (travel || touch || map.open || !viewportReady()) return
-    const top = nearest(limit(scrollY / height)) * height
-    if (Math.abs(top - scrollY) >= 1) window.scrollTo({ top, behavior: 'instant' })
+    const stop = Math.round(limit(scrollY / height))
+    if (Math.abs(stop * height - scrollY) >= 1) scrollToPosition(stop)
   }
   on(window, 'scrollend', settle)
   on(window, 'scroll', () => {
@@ -535,7 +505,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     settleTimer = setTimeout(settle, 180)
   }, { passive: true })
   on(window, 'resize', resize)
-  function followAddress() {
+  on(window, 'popstate hashchange', () => {
     cancelAddress()
     if (map.open) map.close()
     const index = indexFromURL()
@@ -543,9 +513,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     // between popstate and hashchange, after the camera has already landed.
     if (travel || position !== index) jumpTo(index)
     else scrollToPosition()
-  }
-  on(window, 'popstate', followAddress)
-  on(window, 'hashchange', followAddress)
+  })
   on(reduced, 'change', () => {
     arrival?.cancel()
     schedule()

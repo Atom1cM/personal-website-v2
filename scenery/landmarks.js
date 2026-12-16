@@ -1,6 +1,6 @@
 import { Box3, Group } from 'three'
 import { placements, requestModel } from '../art.js'
-import { cameraBearing, campusAngle, length, lerp, path, slope, smooth, texas, trailScale } from '../route.js'
+import { cameraBearing, campusAngle, length, lerp, path, slope, smooth, smoothBand, texas, trailScale } from '../route.js'
 import { foundation } from './ground.js'
 
 // Model fronts face +Z. Keep each prop fixed in the landscape as the
@@ -75,79 +75,75 @@ export function createLandmarks(scene, surfaceAt, repaint) {
   function resize(w, h, wide) {
     aspect = w / h
     const spacing = Math.max(.71, Math.min(1, aspect / 1.32))
-    const railGap = .217 * smooth(aspect, .58, .96) * (1 - smooth(aspect, 1.035, 1.23))
+    const railGap = .217 * smoothBand(aspect, .58, .96, 1.035, 1.23)
     // Bring the outside edges of the scenery in on nearly square screens.
-    const inset = smooth(aspect, .65, .9) * (1 - smooth(aspect, 1.27, 1.61))
+    const inset = smoothBand(aspect, .65, .9, 1.27, 1.61)
     const balloonScale = smooth(aspect, .49, 1.32)
-    const tablet = smooth(aspect, .49, .74) * (1 - smooth(aspect, .88, 1.2))
+    const tablet = smoothBand(aspect, .49, .74, .88, 1.2)
     const short = 1 - smooth(h, 310, 680)
     const tiny = 1 - smooth(h, 245, 360)
     for (const item of landmarks) {
-      const { name, stop, phone, advance, lift } = item
+      const { name, stop, phone, advance, lift, lateral, tall } = item
       const campus = stop === 1
-      const spread = lerp(phone.spread ?? (campus ? .44 : .49), spacing, wide)
-      const scale = lerp(phone.scale ?? (campus ? .63 : .72),
-        name === 'coffee' || name === 'lights' ? spacing : 1, lift ? balloonScale : wide)
+      const cart = name === 'coffee' || name === 'lights'
+      let spread = lerp(phone.spread ?? (campus ? .44 : .49), spacing, wide)
+      let scale = lerp(phone.scale ?? (campus ? .63 : .72), cart ? spacing : 1, lift ? balloonScale : wide)
+      let forward = lerp(phone.depth ?? advance, advance, wide)
+      const clearance = lerp(phone.lift ?? lift, lift, wide) + (phone.tablet ?? 0) * tablet
       // In a nearly square crop the near railing can cover the drake
       // and the outer cherry can hide the windows of the school.
-      const shift = name === 'ducks' ? .024 : name === 'sakura' && item.lateral < 0 ? .073 : 0
-      item.layout = {
-        spread: spread + shift * tablet,
-        scale: name === 'ducks' ? scale * (1 - .19 * tablet) : scale,
-        forward: lerp(phone.depth ?? advance, advance, wide),
-        clearance: lerp(phone.lift ?? lift, lift, wide) + (phone.tablet ?? 0) * tablet
+      if (name === 'ducks') {
+        spread += .024 * tablet
+        scale *= 1 - .19 * tablet
       }
       if (name === 'squirrel') {
-        item.layout.spread -= railGap
-        item.layout.scale *= 1 - .085 * inset
+        spread -= railGap
+        scale *= 1 - .085 * inset
       }
-      if (name === 'school') item.layout.scale *= 1 - .075 * tablet
-      if (name === 'sakura' && item.lateral < 0) {
-        item.layout.forward -= .1 + .9 * wide
-        item.layout.spread += .044 * inset * wide
+      if (name === 'school') scale *= 1 - .075 * tablet
+      if (name === 'sakura' && lateral < 0) {
+        forward -= .1 + .9 * wide
+        spread = spread + .073 * tablet + .044 * inset * wide
       }
       // Preserve a strip of sky below the copy on short displays. Scale
       // the cart and its strand of bulbs together so the roof stays clear.
-      if (name === 'liveoak') item.layout.scale *= 1 - .16 * short - .27 * tiny
-      if (name === 'windmill') item.layout.scale *= 1 - .055 * short - .29 * tiny
-      if (name === 'coffee' || name === 'lights') item.layout.scale *= 1 - .038 * short - .35 * tiny
+      if (name === 'liveoak') scale *= 1 - .16 * short - .27 * tiny
+      if (name === 'windmill') scale *= 1 - .055 * short - .29 * tiny
+      if (cart) scale *= 1 - .038 * short - .35 * tiny
       // Keep the folding table within reach of the chair and inside the route markers.
       if (name === 'chair' || name === 'latte') {
-        item.layout.spread -= .077 * inset
-        item.layout.scale *= 1 - .117 * inset
+        spread -= .077 * inset
+        scale *= 1 - .117 * inset
       }
-      if (name === 'boathouse') item.layout.spread -= .12 * inset
+      if (name === 'boathouse') spread -= .12 * inset
       if (name === 'fire') {
-        item.layout.spread += .045 * inset
-        item.layout.forward += .6 * inset
+        spread += .045 * inset
+        forward += .6 * inset
       }
       // Leave room for the bottom control on narrow windows and for the
       // camp text above the tree line on short or nearly square screens.
-      if (name === 'quad' || name === 'irises') {
-        item.layout.spread += .095 * (1 - smooth(w, 278, 315))
-      }
-      if (name === 'cedars') {
-        item.layout.scale *= 1 - Math.max(.52 * (1 - smooth(h, 320, 402)), .21 * tablet)
-      }
+      if (name === 'quad' || name === 'irises') spread += .095 * (1 - smooth(w, 278, 315))
+      if (name === 'cedars') scale *= 1 - Math.max(.52 * (1 - smooth(h, 320, 402)), .21 * tablet)
       if (name === 'mill') {
         const compact = (1 - smooth(h, 568, 730)) * smooth(aspect, .465, .54) * (1 - wide)
-        item.layout.scale += .129 * compact
+        scale += .129 * compact
         // The steps face the trail. Leave a grassy verge in front of them
         // and set the mill back on narrow screens to fit the far eave.
-        const steps = .54 * item.tall * item.layout.scale
-        item.layout.spread = Math.max(spread, (1.15 + steps) / item.lateral)
-        item.layout.forward += 1.85 * (1 - smooth(aspect, .96, 1.42))
+        const steps = .54 * tall * scale
+        spread = Math.max(spread, (1.15 + steps) / lateral)
+        forward += 1.85 * (1 - smooth(aspect, .96, 1.42))
       }
       // The trail curves towards this bank as it leaves the bridge.
       if (name === 'swordfern') {
-        item.layout.spread += .09 * inset
-        item.layout.forward += 1.15 * inset
+        spread += .09 * inset
+        forward += 1.15 * inset
       }
       if (name === 'hemp' || name === 'pine') {
-        item.layout.spread *= 1 - (name === 'hemp' ? .135 : .285) * inset
-        if (name === 'hemp') item.layout.spread -= .08 * wide * (1 - inset)
-        item.layout.scale *= 1 - (name === 'hemp' ? .46 : .35) * inset
+        spread *= 1 - (name === 'hemp' ? .135 : .285) * inset
+        if (name === 'hemp') spread -= .08 * wide * (1 - inset)
+        scale *= 1 - (name === 'hemp' ? .46 : .35) * inset
       }
+      item.layout = { spread, scale, forward, clearance }
     }
   }
 

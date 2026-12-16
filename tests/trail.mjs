@@ -7,6 +7,9 @@ const base = process.env.TRAIL_URL || 'http://127.0.0.1:4186/'
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' })
 const ids = ['trailhead', 'before-foster', 'washington', 'quantum', 'td', 'travel', 'hobbies', 'summit']
 const errors = []
+const phone = { width: 390, height: 844 }
+const stillPhone = { viewport: phone, reducedMotion: 'reduce' }
+const resources = page => page.evaluate(() => performance.getEntriesByType('resource').map(item => item.name))
 
 async function createPage(options, dropped = new Set()) {
   const page = await browser.newPage(options)
@@ -40,7 +43,7 @@ async function open(path, options, setup) {
 // A deep link must be readable and escapable even while the entry module
 // is still downloading. Do not use the normal network-idle helper here.
 async function slowOpening() {
-  const page = await createPage({ viewport: { width: 390, height: 844 } })
+  const page = await createPage({ viewport: phone })
   let release
   const pending = new Promise(resolve => { release = resolve })
   await page.route(/\.js(?:\?.*)?$/, async route => {
@@ -64,18 +67,23 @@ async function slowOpening() {
   }
 }
 
+// Only ignore the intentional resets. A successful retry must be a real response.
+async function dropRequests(pattern, failures) {
+  const dropped = new Set()
+  const page = await createPage(stillPhone, dropped)
+  let requests = 0
+  await page.route(pattern, route => {
+    if (++requests > failures) return route.fallback()
+    dropped.add(route.request().url())
+    return route.abort('connectionreset')
+  })
+  const loaded = () => page.waitForResponse(response => pattern.test(response.url()) && response.ok())
+  return { page, loaded, count: () => requests }
+}
+
 async function droppedRailway() {
-  const pattern = /\/railway-model(?:-[\w-]+)?\.js(?:\?.*)?$/
   for (const [id, failures] of [['td', 1], ['quantum', 1], ['quantum', 2]]) {
-    const dropped = new Set()
-    const page = await createPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }, dropped)
-    let requests = 0
-    await page.route(pattern, route => {
-      if (++requests > failures) return route.fallback()
-      dropped.add(route.request().url())
-      return route.abort('connectionreset')
-    })
-    const loaded = () => page.waitForResponse(response => pattern.test(response.url()) && response.ok())
+    const { page, count, loaded } = await dropRequests(/\/railway-model(?:-[\w-]+)?\.js(?:\?.*)?$/, failures)
     await Promise.all([
       failures === 2
         ? page.waitForEvent('console', message => message.text().includes('Unable to build the railway'))
@@ -83,7 +91,7 @@ async function droppedRailway() {
       page.goto(new URL('#' + id, base).href, { waitUntil: 'domcontentloaded' }).then(async () => {
         if (id !== 'quantum') return
         await at(page, 3)
-        assert.equal(requests, 0)
+        assert.equal(count(), 0)
         await page.click('.advance')
       })
     ])
@@ -93,13 +101,12 @@ async function droppedRailway() {
       // another attempt once the visitor leaves and approaches it again.
       await page.setViewportSize({ width: 390, height: 765 })
       await page.waitForTimeout(450)
-      assert.equal(requests, failures)
+      assert.equal(count(), failures)
     }
-    await page.keyboard.press('ArrowDown')
-    await at(page, 5)
+    await at(page, 5, page.keyboard.press('ArrowDown'))
     await Promise.all([failures === 2 && loaded(), page.keyboard.press('ArrowUp')])
     await at(page, 4)
-    assert.equal(requests, failures + 1)
+    assert.equal(count(), failures + 1)
     await page.close()
   }
 }
@@ -107,15 +114,7 @@ async function droppedRailway() {
 // A failed background preload should retry when its own stop is reached,
 // without starting a request loop while the visitor is still at the trailhead.
 async function droppedScenery() {
-  const pattern = /\/windmill(?:-[\w-]+)?\.js(?:\?.*)?$/
-  const dropped = new Set()
-  const page = await createPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }, dropped)
-  let attempts = 0
-  await page.route(pattern, route => {
-    if (++attempts > 2) return route.fallback()
-    dropped.add(route.request().url())
-    return route.abort('connectionreset')
-  })
+  const { page, count, loaded } = await dropRequests(/\/windmill(?:-[\w-]+)?\.js(?:\?.*)?$/, 2)
   await Promise.all([
     page.waitForEvent('console', message => message.text().includes('Unable to build windmill')),
     page.goto(base)
@@ -123,44 +122,38 @@ async function droppedScenery() {
   await at(page, 0)
   await page.setViewportSize({ width: 390, height: 780 })
   await page.waitForTimeout(420)
-  assert.equal(attempts, 2)
-  await Promise.all([
-    page.waitForResponse(response => pattern.test(response.url()) && response.ok()),
-    page.keyboard.press('ArrowDown')
-  ])
+  assert.equal(count(), 2)
+  await Promise.all([loaded(), page.keyboard.press('ArrowDown')])
   await at(page, 1)
-  await page.keyboard.press('ArrowUp')
-  await at(page, 0)
-  await page.keyboard.press('ArrowDown')
-  await at(page, 1)
-  assert.equal(attempts, 3)
+  await at(page, 0, page.keyboard.press('ArrowUp'))
+  await at(page, 1, page.keyboard.press('ArrowDown'))
+  assert.equal(count(), 3)
   await page.close()
 }
 
 async function eveningLandscapes() {
-  const page = await open('#td', { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
-  const files = () => page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name))
+  const page = await open('#td', stillPhone)
+  const files = () => resources(page)
   const loaded = name => page.waitForFunction(name =>
     performance.getEntriesByType('resource').some(entry => entry.name.includes(name)), name)
   await at(page, 4)
   assert.ok(!(await files()).some(path => path.includes('alpenglow-')))
-  await page.click('.advance')
-  await at(page, 5)
+  await at(page, 5, page.click('.advance'))
   await loaded('alpenglow-phone')
   assert.ok(!(await files()).some(path => path.includes('sunset-')))
-  await page.click('.advance')
-  await at(page, 6)
+  await at(page, 6, page.click('.advance'))
   await loaded('sunset-')
   assert.ok(!(await files()).some(path => /\/(?:gate|bay)-/.test(path)))
-  await page.click('.advance')
-  await at(page, 7)
+  await at(page, 7, page.click('.advance'))
   await loaded('/bay-')
   await loaded('/gate-')
   assert.equal((await files()).filter(path => path.includes('alpenglow-')).length, 1)
   await page.close()
 }
 
-async function at(page, index) {
+// Wait for the triggering input or history change before checking the landing.
+async function at(page, index, navigation) {
+  if (navigation) await navigation
   await page.waitForFunction(({ index, id }) => {
     const chapter = document.getElementById(id)
     return chapter.offsetWidth && !chapter.inert && Math.abs(scrollY - index * innerHeight) < 1
@@ -223,8 +216,7 @@ async function tour(viewport) {
     const order = await page.locator(nav + ' a').evaluateAll(links => links.map(link => link.hash.slice(1)))
     assert.deepEqual(order, ids)
   }
-  const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(item => item.name))
-  assert.ok(!resources.some(url => /railway-model|landmark-|edge-|\/(?:camp|bay|gate)-|stride-|ascent-/.test(url)))
+  assert.ok(!(await resources(page)).some(url => /railway-model|landmark-|edge-|\/(?:camp|bay|gate)-|stride-|ascent-/.test(url)))
   const suns = []
   for (const [index, id] of ids.entries()) {
     await page.click('.map-button')
@@ -267,19 +259,14 @@ async function tour(viewport) {
     }
   }
   assert.ok(suns.every((value, i) => !i || value < suns[i - 1]), 'Sun must travel right to left')
-  await page.click('.advance')
-  await at(page, 0)
+  await at(page, 0, page.click('.advance'))
   await page.click('.map-button')
   await page.keyboard.press('Escape')
   assert.equal(await page.evaluate(() => document.activeElement.matches('.map-button')), true)
-  await page.keyboard.press('ArrowDown')
-  await at(page, 1)
-  await page.mouse.wheel(0, 130)
-  await at(page, 2)
-  await page.keyboard.press('End')
-  await at(page, 7)
-  await page.keyboard.press('Home')
-  await at(page, 0)
+  await at(page, 1, page.keyboard.press('ArrowDown'))
+  await at(page, 2, page.mouse.wheel(0, 130))
+  await at(page, 7, page.keyboard.press('End'))
+  await at(page, 0, page.keyboard.press('Home'))
   await page.close()
 }
 
@@ -299,8 +286,7 @@ async function mobileResize() {
   })
   await at(page, 7)
   // A direct evening visit can leave the daytime paintings unloaded.
-  const requests = await page.evaluate(() => performance.getEntriesByType('resource').map(item => item.name))
-  assert.ok(!requests.some(url => /\/(?:spires|sun|cloud|cumulus)-/.test(url)))
+  assert.ok(!(await resources(page)).some(url => /\/(?:spires|sun|cloud|cumulus)-/.test(url)))
   // The last stop exposes scroll clamping when the browser toolbar retracts.
   for (const [width, height] of [[393, 569], [393, 659], [734, 343], [393, 852], [320, 568]]) {
     await page.setViewportSize({ width, height })
@@ -310,30 +296,25 @@ async function mobileResize() {
     assert.equal(await page.locator('.advance span').textContent(), 'Back to trailhead')
     assert.equal(new URL(page.url()).hash, '#summit')
   }
-  await page.tap('.advance')
-  await at(page, 0)
+  await at(page, 0, page.tap('.advance'))
   await page.waitForFunction(() => [...document.querySelectorAll('.sun img, .cloud, .spires img')]
     .every(image => image.complete && image.naturalWidth))
   // Summit and Trailhead already fit at 320 × 568. Visit the remaining
   // stops at that width without repeating the full map and keyboard tour.
-  for (let stop = 1; stop < ids.length - 1; stop++) {
-    await page.evaluate(id => { location.hash = id }, ids[stop])
-    await at(page, stop)
-  }
+  const jump = i => at(page, i, page.evaluate(id => { location.hash = id }, ids[i]))
+  for (let stop = 1; stop < ids.length - 1; stop++) await jump(stop)
   // Simulate a landscape display with rounded corners and a home indicator.
   await page.addStyleTag({ content: ':root { --safe-left: 59px; --safe-right: 59px; --safe-bottom: 21px }' })
   for (const [width, height] of [[568, 320], [844, 390]]) {
     await page.setViewportSize({ width, height })
     for (const stop of [4, 7]) {
-      await page.evaluate(id => { location.hash = id }, ids[stop])
-      await at(page, stop)
+      await jump(stop)
       const button = await page.locator('.advance').boundingBox()
       const hiker = await page.locator('.hiker').boundingBox()
       assert.ok(hiker.x + hiker.width + 8 <= button.x || hiker.y + hiker.height + 8 <= button.y)
       assert.ok(button.x + button.width <= width - 59 && button.y + button.height <= height - 21)
     }
-    await page.tap('.advance')
-    await at(page, 0)
+    await at(page, 0, page.tap('.advance'))
   }
   await page.close()
 }
@@ -343,40 +324,34 @@ async function swipes() {
     viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce'
   })
   const client = await page.context().newCDPSession(page)
-  const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
+  async function swipe(x, y, dx, dy, cancel = false, hold = 0) {
+    const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
+    await touch('touchStart', { x, y })
+    for (let i = 1; i <= 6; i++) await touch('touchMove', { x: x + dx * i / 6, y: y + dy * i / 6 })
+    if (hold) await page.waitForTimeout(hold)
+    await touch(cancel ? 'touchCancel' : 'touchEnd')
+  }
   await at(page, 4)
   // A horizontal swipe can drift by more than the vertical step threshold.
   for (const [dx, dy, cancel] of [[-180, -45], [-180, 45], [0, -110, true], [15, -90]]) {
-    await touch('touchStart', { x: 410, y: 165 })
-    for (let i = 1; i <= 6; i++) {
-      await touch('touchMove', { x: 410 + dx * i / 6, y: 165 + dy * i / 6 })
-    }
-    await touch(cancel ? 'touchCancel' : 'touchEnd')
+    await swipe(410, 165, dx, dy, cancel)
     await at(page, cancel || Math.abs(dx) > Math.abs(dy) ? 4 : 5)
   }
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.keyboard.press('Home')
-  await at(page, 0)
+  await page.setViewportSize(phone)
+  await at(page, 0, page.keyboard.press('Home'))
   assert.equal(await page.locator('.advance span').textContent(), 'To North Texas')
   assert.equal(await page.locator('.advance').getAttribute('aria-label'), 'To North Texas')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.waitForSelector('html:not(.still)')
   // A short second flick in the first half of the leg should finish it,
   // without rounding back to the trailhead or stacking a second stop.
-  for (const distance of [200, 60]) {
-    await touch('touchStart', { x: 170, y: 620 })
-    for (let i = 1; i <= 6; i++) {
-      await touch('touchMove', { x: 170, y: 620 - distance * i / 6 })
-    }
-    await page.waitForTimeout(60)
-    await touch('touchEnd')
-    if (distance === 200) await page.waitForTimeout(380)
-  }
+  await swipe(170, 620, 0, -200, false, 60)
+  await page.waitForTimeout(380)
+  await swipe(170, 620, 0, -60, false, 60)
   await at(page, 1)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.waitForSelector('html.still')
-  await page.tap('.advance')
-  await at(page, 2)
+  await at(page, 2, page.tap('.advance'))
   await page.close()
 }
 
@@ -385,30 +360,28 @@ async function wheel() {
   await at(page, 4)
   for (const reducedMotion of ['no-preference', 'reduce']) {
     await page.emulateMedia({ reducedMotion })
-    await page.waitForFunction(still => document.documentElement.classList.contains('still') === still,
-      reducedMotion === 'reduce')
+    await page.waitForSelector(reducedMotion === 'reduce' ? 'html.still' : 'html:not(.still)')
+    async function finish(index) {
+      if (reducedMotion === 'no-preference') {
+        await page.waitForSelector('.walking')
+        await page.click('.advance')
+      }
+      await at(page, index)
+    }
     await page.mouse.wheel(0, 120)
     await page.mouse.wheel(0, -1)
-    if (reducedMotion === 'no-preference') {
-      await page.waitForSelector('.walking')
-      await page.click('.advance')
-    }
-    await at(page, 5)
+    await finish(5)
     // Several small deltas can still form one deliberate reverse gesture.
     await page.evaluate(() => {
       for (let i = 0; i < 4; i++) window.dispatchEvent(new WheelEvent('wheel', { deltaY: -3, cancelable: true }))
     })
-    if (reducedMotion === 'no-preference') {
-      await page.waitForSelector('.walking')
-      await page.click('.advance')
-    }
-    await at(page, 4)
+    await finish(4)
   }
   await page.close()
 }
 
 async function mapReturn() {
-  const page = await open('#td', { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  const page = await open('#td', stillPhone)
   await at(page, 4)
   await page.click('.map-button')
   assert.equal(await page.locator('.motion-status').isVisible(), true)
@@ -432,16 +405,12 @@ async function mapReturn() {
   // The short portrait map places its pins closer together.
   await page.setViewportSize({ width: 320, height: 568 })
   await page.waitForFunction(() => document.querySelector('.map-current').textContent === '07 · Coffee')
-  await page.click('#stops [href="#quantum"] .plot')
-  await at(page, 3)
-  await page.click('.advance')
-  await at(page, 4)
+  await at(page, 3, page.click('#stops [href="#quantum"] .plot'))
+  await at(page, 4, page.click('.advance'))
   await page.waitForURL('**/#td')
-  await page.goBack()
-  await at(page, 3)
+  await at(page, 3, page.goBack())
   assert.equal(new URL(page.url()).hash, '#quantum')
-  await page.goForward()
-  await at(page, 4)
+  await at(page, 4, page.goForward())
   assert.equal(new URL(page.url()).hash, '#td')
   // At 400% zoom, scrolling to the last link should move only the list.
   await page.setViewportSize({ width: 320, height: 256 })
@@ -457,11 +426,9 @@ async function mapReturn() {
     const rect = link.getBoundingClientRect()
     return link.hash === '#summit' && link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
   })
-  await page.keyboard.press('Escape')
-  await at(page, 4)
+  await at(page, 4, page.keyboard.press('Escape'))
   await page.setViewportSize({ width: 640, height: 320 })
-  await page.keyboard.press('End')
-  await at(page, 7)
+  await at(page, 7, page.keyboard.press('End'))
   await page.focus('#summit .profile')
   await page.setViewportSize({ width: 320, height: 256 })
   await page.waitForFunction(() => document.activeElement.matches('.tools .profile'))
@@ -471,16 +438,11 @@ async function mapReturn() {
 async function navigation() {
   const page = await open('#td', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   await at(page, 4)
-  await page.click('.route a[href="#hobbies"]')
-  await at(page, 6)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await at(page, 6)
-  await page.goBack()
-  await at(page, 4)
-  await page.goForward()
-  await at(page, 6)
-  await page.reload({ waitUntil: 'networkidle' })
-  await at(page, 6)
+  await at(page, 6, page.click('.route a[href="#hobbies"]'))
+  await at(page, 6, page.setViewportSize(phone))
+  await at(page, 4, page.goBack())
+  await at(page, 6, page.goForward())
+  await at(page, 6, page.reload({ waitUntil: 'networkidle' }))
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.click('.advance')
   await page.waitForSelector('.walking')
@@ -491,11 +453,9 @@ async function navigation() {
   assert.equal(await page.evaluate(() => scrollY), stopped)
   await page.keyboard.press('Escape')
   await page.waitForFunction(y => scrollY > y, stopped)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await at(page, 7)
+  await at(page, 7, page.emulateMedia({ reducedMotion: 'reduce' }))
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.click('.advance')
-  await at(page, 0)
+  await at(page, 0, page.click('.advance'))
   await page.keyboard.press('ArrowDown')
   await page.waitForSelector('.walking')
   await page.keyboard.press('ArrowDown')
@@ -507,8 +467,7 @@ async function navigation() {
   await page.click('.motion')
   assert.equal(await page.locator('.motion').getAttribute('aria-pressed'), 'false')
   await page.keyboard.press('Escape')
-  await page.click('.advance')
-  await at(page, 2)
+  await at(page, 2, page.click('.advance'))
   await page.click('.map-button')
   await page.click('.read-story')
   await page.waitForSelector('.resume')
@@ -519,7 +478,7 @@ async function navigation() {
 async function shortcuts() {
   // Back to trailhead is a shortcut. A direct Summit visit should not
   // download the lake, railway or camp while the camera returns.
-  const summit = await open('#summit', { viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' })
+  const summit = await open('#summit', { viewport: phone, reducedMotion: 'no-preference' })
   await at(summit, 7)
   const downloads = []
   summit.on('request', request => downloads.push(new URL(request.url()).pathname))
@@ -527,10 +486,8 @@ async function shortcuts() {
   await at(summit, 0)
   await summit.waitForURL('**/#trailhead')
   assert.deepEqual(downloads.filter(file => /\/(?:latte|coffee|camp|lake|overlook|railway-model|quantum)-[\w-]+\.js$/.test(file)), [])
-  await summit.goBack()
-  await at(summit, 7)
-  await summit.goForward()
-  await at(summit, 0)
+  await at(summit, 7, summit.goBack())
+  await at(summit, 0, summit.goForward())
   await summit.close()
 
   const page = await open('#td', { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
@@ -542,11 +499,9 @@ async function shortcuts() {
   })
   await at(page, 3)
   assert.equal(new URL(page.url()).hash, '#quantum')
-  await page.goBack()
-  await at(page, 6)
+  await at(page, 6, page.goBack())
   assert.equal(new URL(page.url()).hash, '#hobbies')
-  await page.keyboard.press('Home')
-  await at(page, 0)
+  await at(page, 0, page.keyboard.press('Home'))
   await page.click('.map-button')
   await page.locator('#stops a').last().focus()
   await page.setViewportSize({ width: 390, height: 430 })
@@ -567,7 +522,7 @@ async function shortcuts() {
 }
 
 async function zoom() {
-  const page = await open('#td', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const page = await open('#td', { viewport: phone, isMobile: true, hasTouch: true })
   const client = await page.context().newCDPSession(page)
   for (const reducedMotion of ['no-preference', 'reduce']) {
     await at(page, 4)
@@ -585,28 +540,32 @@ async function zoom() {
   await page.close()
 }
 
-async function railway() {
-  const page = await open('#td', { viewport: { width: 1280, height: 800 } }, () => {
-    const proto = WebGL2RenderingContext.prototype
-    const clear = proto.clear
+async function animatedStop(index, viewport) {
+  const page = await open('#' + ids[index], { viewport, reducedMotion: 'no-preference' }, () => {
+    const gl = WebGL2RenderingContext.prototype
+    const clear = gl.clear
     window.paintCount = 0
-    proto.clear = function (bits) {
-      if (bits & this.COLOR_BUFFER_BIT) window.paintCount++
-      return clear.call(this, bits)
+    gl.clear = function (mask) {
+      if (mask & this.COLOR_BUFFER_BIT) window.paintCount++
+      return clear.call(this, mask)
     }
   })
-  await at(page, 4)
-  const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(item => item.name))
-  assert.equal(resources.filter(name => name.includes('railway-model')).length, 1)
+  await at(page, index)
   const frames = () => page.evaluate(() => window.paintCount)
-  const inMotion = async () => page.waitForFunction(n => window.paintCount >= n + 3, await frames())
-  async function paused() {
+  const inMotion = async (minimum = 3) => page.waitForFunction(n => window.paintCount >= n, (await frames()) + minimum)
+  async function paused(settle = 150, sample = 240) {
     // Allow a pending frame to finish before sampling the stationary view.
-    await page.waitForTimeout(150)
+    await page.waitForTimeout(settle)
     const before = await frames()
-    await page.waitForTimeout(240)
+    await page.waitForTimeout(sample)
     assert.equal(await frames(), before)
   }
+  return { page, inMotion, paused }
+}
+
+async function railway() {
+  const { page, inMotion, paused } = await animatedStop(4, { width: 1280, height: 800 })
+  assert.equal((await resources(page)).filter(name => name.includes('railway-model')).length, 1)
   await inMotion()
   // The locomotive is visible on arrival. It should use the trail's own
   // display frames, with neither a fixed-rate timer nor a second draw loop.
@@ -654,7 +613,11 @@ async function railway() {
 }
 
 async function recovery() {
-  const options = { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }
+  // With workers blocked, import the same terrain module on the main thread.
+  const fallback = await open('#td', stillPhone, () => { window.Worker = undefined })
+  await at(fallback, 4)
+  await fallback.close()
+
   // Simulate a single failed draw. A queued frame must never take back
   // control from the article, even after another native scroll or resize.
   for (const initial of [true, false]) {
@@ -666,7 +629,7 @@ async function recovery() {
         throw new Error('Simulated drawing error')
       }
     }
-    const page = await open('#td', options, initial ? failDraw : null)
+    const page = await open('#td', stillPhone, initial ? failDraw : null)
     if (!initial) {
       await at(page, 4)
       await page.evaluate(failDraw)
@@ -723,7 +686,7 @@ async function restoreContext() {
         assert.equal(await page.locator('.about').evaluate(el => el.hash), '#td')
       } else {
         await page.waitForFunction(() => window.redrawn)
-          await at(page, 4)
+        await at(page, 4)
         assert.equal(await page.locator('canvas.terrain').evaluate(e => e.getContext('webgl2').getError()), 0)
       }
     }
@@ -734,7 +697,7 @@ async function restoreContext() {
 async function replacementLinks() {
   for (const [alias, index] of [['#overlook', 1], ['#ideas', 6]]) {
     const hash = '#' + ids[index]
-    const page = await open(alias, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+    const page = await open(alias, stillPhone)
     await at(page, index)
     assert.equal(new URL(page.url()).hash, hash)
     assert.equal(await page.locator('.read-story').evaluate(link => link.hash), hash)
@@ -766,8 +729,7 @@ async function replacementLinks() {
     const header = await page.locator('header').boundingBox()
     assert.ok((await page.locator(alias).boundingBox()).y >= header.y + header.height - 1)
     assert.equal(await page.locator('.resume').evaluate(link => link.hash), hash)
-    await page.click('.resume')
-    await at(page, index)
+    await at(page, index, page.click('.resume'))
     assert.equal(new URL(page.url()).hash, hash)
     await page.close()
   }
@@ -776,7 +738,7 @@ async function replacementLinks() {
 async function reading() {
   for (const mode of ['story', 'noGL', 'noJS']) {
     const page = await open(mode === 'story' ? '?view=story#td' : '#td', {
-      viewport: { width: 390, height: 844 }, javaScriptEnabled: mode !== 'noJS'
+      viewport: phone, javaScriptEnabled: mode !== 'noJS'
     }, mode === 'noGL' ? () => { HTMLCanvasElement.prototype.getContext = () => null } : null)
     assert.deepEqual(await page.locator('.journal section:visible').evaluateAll(nodes => nodes.map(node => node.id)), ids)
     if (mode === 'story') {
@@ -789,7 +751,7 @@ async function reading() {
     assert.equal(links.length, 2)
     assert.equal(links[0], links[1])
     assert.equal(new URL(links[0]).hostname, 'www.linkedin.com')
-    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(item => /three-|landmark-/.test(item.name))), false)
+    assert.ok(!(await resources(page)).some(url => /three-|landmark-|terrain\.worker/.test(url)))
     const about = page.getByRole('link', { name: 'About', exact: true })
     assert.equal(await about.evaluate(el => el.hash), '#td')
     if (mode === 'story') assert.equal(await page.locator('.resume').evaluate(el => el.hash), '#td')
@@ -810,8 +772,7 @@ async function reading() {
         await page.waitForFunction(() => document.querySelector('.resume').hash === '#quantum')
         assert.equal(await page.locator('.about').evaluate(el => el.hash), '#quantum')
         assert.equal(new URL(page.url()).hash, '#td')
-        await page.click('.resume')
-        await at(page, 3)
+        await at(page, 3, page.click('.resume'))
       }
     }
     await page.close()
@@ -820,7 +781,7 @@ async function reading() {
 
 try {
   await slowOpening()
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1440, height: 900 }, phone]) {
     await tour(viewport)
     console.log(`Passed the full route at ${viewport.width} × ${viewport.height}`)
   }
@@ -842,31 +803,18 @@ try {
   await reading()
   // The fire and latte steam share one animation loop. Switching to
   // reduced motion should let the terrain canvas settle.
-  const moving = await open('#hobbies', { viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' }, () => {
-    const gl = WebGL2RenderingContext.prototype
-    const clear = gl.clear
-    window.exposures = 0
-    gl.clear = function (mask) {
-      if (mask & this.COLOR_BUFFER_BIT) window.exposures++
-      return clear.call(this, mask)
-    }
-  })
-  await at(moving, 6)
-  await moving.waitForFunction(n => window.exposures > n + 4, await moving.evaluate(() => window.exposures))
+  const { page: moving, inMotion, paused } = await animatedStop(6, phone)
+  await inMotion(5)
   assert.equal(await moving.locator('.stage canvas').count(), 1)
   await moving.emulateMedia({ reducedMotion: 'reduce' })
   await moving.waitForSelector('html.still')
-  await moving.waitForTimeout(220)
-  const still = await moving.evaluate(() => window.exposures)
-  await moving.waitForTimeout(220)
-  assert.equal(await moving.evaluate(() => window.exposures), still)
+  await paused(220, 220)
   await moving.close()
-  const profile = await open('#td', { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  const profile = await open('#td', stillPhone)
   await profile.click('.about')
   await profile.waitForURL(url => url.pathname.endsWith('/about.html') && url.hash === '#td')
   assert.equal(await profile.locator('canvas').count(), 0)
-  await profile.click('.back')
-  await at(profile, 4)
+  await at(profile, 4, profile.click('.back'))
   await profile.close()
   assert.deepEqual(errors, [])
   console.log('Passed navigation, zoom, resizing, reading modes, silent playback checks, railway motion and WebGL recovery.')

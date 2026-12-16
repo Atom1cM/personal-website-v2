@@ -1,4 +1,4 @@
-import { craft } from './craft.js'
+import { between, circle, craft, trim } from './craft.js'
 
 const tau = Math.PI * 2
 const mix = (a, b, t) => a + (b - a) * t
@@ -52,7 +52,7 @@ function oat(g, x, y, z, h, lean) {
   g.rod(0xc99b39, p(0), bend, h * .024, h * .018, 5)
   g.rod(straw, bend, tip, h * .018, h * .009, 5)
   for (let i = 0; i < 7; i++) {
-    const [u, v, w] = bend.map((a, j) => mix(a, tip[j], .04 + i * .122))
+    const [u, v, w] = between(bend, tip, .04 + i * .122)
     const side = i % 2 ? -1 : 1
     g.leaf(i % 2 ? 0xe3a236 : 0xffdb63, [u, v, w],
       [u + lean * .26 + side * h * .1, v + h * .16, w + h * .04], h * .087, side * .45, h * .02)
@@ -395,26 +395,16 @@ function binding(g) {
 function fieldSketch(g) {
   // Match the drawn paper inlays to the individual facets of the leaf.
   // Clipping at every rib keeps thin contour lines seated even at the fold.
-  function clip(points, u, side) {
-    const out = []
-    let a = points.at(-1)
-    for (const b of points) {
-      if ((a[0] - u) * (b[0] - u) < 0) out.push([u, mix(a[1], b[1], (u - a[0]) / (b[0] - a[0]))])
-      if (side * (b[0] - u) >= 0) out.push(b)
-      a = b
-    }
-    return out
-  }
   function print(ink, lift, points) {
     const xs = points.map(p => p[0])
     const first = Math.floor(Math.min(...xs) * 8), last = Math.ceil(Math.max(...xs) * 8)
     for (let i = first; i < last; i++) {
       const a = i / 8, b = (i + 1) / 8
-      const patch = clip(clip(points, a, 1), b, -1)
+      const patch = trim(trim(points, 0, a, 1), 0, b, -1)
       if (patch.length < 3) continue
       g.face(ink, patch.map(([u, v]) => {
         const left = folio(a, v, 0, lift), right = folio(b, v, 0, lift)
-        return left.map((c, k) => mix(c, right[k], (u - a) * 8))
+        return between(left, right, (u - a) * 8)
       }))
     }
   }
@@ -471,7 +461,7 @@ function fieldSketch(g) {
     [.192, .238], [.377, .323], [.554, .392], [.551, .58], [.658, .753]]
   for (let i = 1; i < trail.length; i++) {
     const a = trail[i - 1], b = trail[i]
-    const point = t => [mix(a[0], b[0], t), mix(a[1], b[1], t)]
+    const point = t => between(a, b, t)
     stroke(0xc4371b, .019, a, point(.34), .011)
     stroke(0xc4371b, .019, point(.5), point(.84), .011)
   }
@@ -551,7 +541,7 @@ function limb(g, path, trunk = false) {
     // Ease the larger bends but keep the abrupt elbows of the side branches.
     path = path.flatMap((row, i) => {
       if (!i || i === path.length - 1) return [row]
-      return [-1, 1].map(s => row.map((n, k) => mix(n, path[i + s][k], .21)))
+      return [-1, 1].map(s => between(row, path[i + s], .21))
     })
   }
   let last
@@ -559,11 +549,9 @@ function limb(g, path, trunk = false) {
     const a = path[Math.max(i - 1, 0)], b = path[Math.min(i + 1, path.length - 1)]
     const turn = Math.atan2(a[0] - b[0], b[1] - a[1])
     const phase = .136 * i + .36 * Math.sin(i * .87)
-    const ring = Array.from({ length: count }, (_, j) => {
-      const angle = j * tau / count + phase
-      const r = radius * (j % 2 ? 1 : .862)
-      const u = Math.cos(angle) * r
-      return [x + u * Math.cos(turn), y + u * Math.sin(turn), z + r * Math.sin(angle)]
+    const ring = circle(count, (a, j) => {
+      const r = radius * (j % 2 ? 1 : .862), u = Math.cos(a + phase) * r
+      return [x + u * Math.cos(turn), y + u * Math.sin(turn), z + r * Math.sin(a + phase)]
     })
     if (last) for (let j = 0; j < count; j++) {
       const k = (j + 1) % count, angle = (j + .5) * tau / count + phase
@@ -664,8 +652,8 @@ function needles(g, x, y, z, length, height, phase) {
       y + (v + .086 * sway + .09 * curl) * height, z + w * Math.abs(length)]
     spray(g, a, b, height * r, roll + sway * .25, ink)
     if (i < 2) return
+    const base = between(a, b, .41)
     for (const side of [-1, 1]) {
-      const base = a.map((c, j) => mix(c, b[j], .41))
       const tip = [b[0] + side * length * .044, b[1] + height * (.032 + side * .074), b[2] + .016]
       g.leaf(i === 4 || i === 3 ? 0x80aa4c : ink, base, tip, height * .083, roll, height * .123)
     }

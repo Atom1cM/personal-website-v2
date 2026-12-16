@@ -15,7 +15,37 @@
   font-weight: 700;
   font-display: swap;
 }
-.sunrise { position: relative }
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+h1, h2 { font: 400 1em/1.06 Caprasimo, Georgia, serif; letter-spacing: -.024em }
+h2 { line-height: 1.13 }
+p { text-wrap: balance }
+a { color: inherit }
+:root {
+  --rust: #994128;
+  --margin: min(6vw, 3rem);
+  --reading-paper: linear-gradient(#fffaf0d4, #fffaf0d4), #f9efd7 url(assets/web/fiber.webp);
+  color: #143e35;
+  background: var(--reading-paper);
+  font: 600 100%/1.46 Nunito, Arial, sans-serif;
+}
+header { display: flex; justify-content: space-between }
+:where(:root:not(.trail)) header { align-items: center; flex-wrap: wrap }
+svg { width: 1.15em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+@media screen {
+  :root:not(.trail) body { container-type: inline-size; margin: auto }
+  .paper, .back, .contact { display: inline-flex; align-items: center; justify-content: center }
+  :root:not(.trail) .paper, .back, .contact {
+    min-height: 44px;
+    gap: .33em;
+    font-size: clamp(1rem, 2vw, 1.0625rem);
+    font-weight: 850;
+  }
+  :root:not(.trail) .profile:hover, .contact:hover { color: #79301d; text-decoration-thickness: .12em }
+  .together { white-space: nowrap }
+  /* A positioned letter can be extracted out of order in PDFs. */
+  .sunrise { position: relative }
+}
 .sunrise::after {
   content: '';
   position: absolute;
@@ -25,4 +55,14 @@
   left: -.055em;
   background: url(assets/sunspot.svg) center / contain no-repeat;
   pointer-events: none;
+}
+@media (forced-colors: active) {
+  :root { --reading-paper: Canvas }
+}
+@media print, (forced-colors: active) {
+  .sunrise::after { display: none }
+}
+@media print {
+  .contact, .journal .profile { display: flex; justify-content: space-between; align-items: center }
+  .contact::after, .journal .profile::after { content: attr(href); font-weight: 700; text-decoration: underline }
 }

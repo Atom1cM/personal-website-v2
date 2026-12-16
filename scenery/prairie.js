@@ -1,9 +1,8 @@
 import { Vector3 } from 'three'
 import { TAU, lerp } from '../route.js'
-import { shift, staticModels } from './craft.js'
+import { between as mix, circle, shift, staticModels, sun as sunlight } from './craft.js'
 
 const { sin, cos } = Math
-const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t))
 
 // Chipped limestone, gold seed heads and Texas bluebonnets at the feet of
 // both landmarks. The flowering spikes taper to a cap of pale unopened buds.
@@ -274,15 +273,10 @@ function lonestar(g) {
   limestone(g, -.061, .124, .05, .035, .047)
   limestone(g, .573, .055, .088, .09, .084)
   limestone(g, .689, .082, .082, .056, .056)
-  grass(g, -.699, -.062, .125, -.061)
-  grass(g, -.639, .087, .117)
-  grass(g, -.472, .092, .106, .061)
-  grass(g, -.105, .061, .141, -.082)
-  grass(g, .105, .088, .092)
-  grass(g, -.002, .169, .062)
-  grass(g, .49, .048, .088)
-  grass(g, .628, .135, .086)
-  grass(g, .687, -.016, .12, .058)
+  for (const tuft of [
+    [-.699, -.062, .125, -.061], [-.639, .087, .117], [-.472, .092, .106, .061], [-.105, .061, .141, -.082],
+    [.105, .088, .092], [-.002, .169, .062], [.49, .048, .088], [.628, .135, .086], [.687, -.016, .12, .058]
+  ]) grass(g, ...tuft)
   bluebonnet(g, -.589, .102, .213, -.043)
   bluebonnet(g, -.533, .114, .252, .006)
   bluebonnet(g, -.448, .137, .179, .052)
@@ -291,7 +285,6 @@ function lonestar(g) {
   bluebonnet(g, .569, .161, .146, .023)
 }
 
-const sunlight = new Vector3(-.53, .81, .26).normalize()
 const bark = [0x62322b, 0x894633, 0x6d392d, 0x925632, 0x794235, 0x562c2a]
 
 // Transport the cross section along a crooked limb, following its bends
@@ -307,19 +300,15 @@ function limb(g, path, sides = 5) {
     else across.addScaledVector(along, -along.dot(across)).normalize()
     front.crossVectors(across, along)
     const spin = .23 * sin(.99 * j) + j * .043
-    const ring = []
-    function normal(i) {
-      const angle = i * TAU / sides + spin
-      return radial.copy(across).multiplyScalar(cos(angle)).addScaledVector(front, sin(angle))
-    }
-    for (let i = 0; i < sides; i++) {
+    const normal = a => radial.copy(across).multiplyScalar(cos(a + spin)).addScaledVector(front, sin(a + spin))
+    const ring = circle(sides, (a, i) => {
       const r = p[3] * (i % 2 ? 1.09 : .93) * (1 + .058 * cos(i * 8.3 + j))
-      const n = normal(i)
-      ring.push(shift(p, r * n.x, r * n.y, r * n.z))
-    }
+      const n = normal(a)
+      return shift(p, r * n.x, r * n.y, r * n.z)
+    })
     if (last) for (let i = 0; i < sides; i++) {
       const k = (i + 1) % sides
-      const n = normal(i + .5)
+      const n = normal((i + .5) * TAU / sides)
       const light = .89 + .56 * n.dot(sunlight)
       const ink = sides < 7 ? 0x673629 : bark[i % bark.length]
       g.face(ink, [last[i], last[k], ring[k], ring[i]], .82 * light, light)
@@ -476,56 +465,37 @@ function foliage(g, ink, x, y, z, w, h, d, lift) {
   }
 }
 
-function canopy(g) {
-  // Rear limb, high crown and its offset second peak.
-  foliage(g, deep, -.479, .545, -.221, .175, .116, .176, .031)
-  foliage(g, deep, -.277, .614, -.311, .223, .158, .162, .014)
-  foliage(g, myrtle, -.122, .725, -.338, .196, .133, .184, -.013)
-  foliage(g, deep, .125, .644, -.25, .231, .147, .196, .037)
-  foliage(g, myrtle, .357, .676, -.236, .197, .152, .209, -.031)
-  foliage(g, deep, .511, .575, -.202, .189, .098, .146, -.049)
-  foliage(g, myrtle, -.388, .728, -.102, .223, .137, .206, .06)
-  foliage(g, sage, -.319, .853, -.049, .154, .092, .185, .018)
-  foliage(g, myrtle, -.124, .811, -.095, .238, .165, .228, .004)
-  foliage(g, sage, -.096, .911, -.007, .174, .078, .153, -.014)
-  foliage(g, sage, .124, .85, -.049, .178, .089, .216, -.038)
-  foliage(g, myrtle, .303, .777, -.056, .171, .141, .212, .022)
-  foliage(g, sage, .441, .773, -.083, .149, .103, .169, -.048)
-
-  // The left arm hangs lower than the rest, reaching back down to the grass.
-  foliage(g, deep, -.616, .364, .021, .11, .097, .132, .051)
-  foliage(g, myrtle, -.612, .487, .118, .11, .096, .138, .069)
-  foliage(g, sage, -.56, .603, -.028, .134, .104, .153, .033)
-  foliage(g, deep, -.456, .53, .167, .171, .103, .149, -.021)
-  foliage(g, myrtle, -.419, .624, .185, .133, .104, .194, .054)
-  foliage(g, deep, -.398, .422, .244, .116, .072, .108, -.018)
-  foliage(g, myrtle, -.519, .493, .277, .091, .072, .084, -.023)
-
-  // Stagger the leaves across the front to reveal the dark scaffold below.
-  foliage(g, deep, -.244, .671, .224, .206, .139, .185, .032)
-  foliage(g, myrtle, -.258, .791, .187, .194, .127, .159, .028)
-  foliage(g, myrtle, -.077, .669, .32, .15, .112, .147, -.05)
-  foliage(g, deep, .069, .768, .198, .199, .137, .246, .046)
-  foliage(g, myrtle, .016, .83, .186, .143, .105, .16, -.021)
-  foliage(g, deep, .235, .682, .227, .185, .121, .167, .015)
-  foliage(g, myrtle, .286, .726, .27, .16, .111, .163, -.042)
-  foliage(g, sage, .369, .686, .147, .133, .079, .141, -.038)
-  foliage(g, deep, .482, .566, .092, .193, .113, .195, -.023)
-  foliage(g, myrtle, .588, .611, .015, .137, .108, .163, -.036)
-  foliage(g, deep, .572, .447, .164, .139, .094, .145, -.034)
-  foliage(g, myrtle, .473, .497, .275, .114, .089, .117, .017)
-  foliage(g, deep, .64, .435, .123, .085, .069, .091, .02)
-}
-
 function liveoak(g) {
   oakBoughs(g)
-  canopy(g)
-  grass(g, -.201, -.029, .086, -.049)
-  grass(g, -.154, .072, .086)
-  grass(g, -.089, .15, .056)
-  grass(g, .104, .163, .052)
-  grass(g, .154, -.055, .094)
-  grass(g, .205, .052, .083, .047)
+  for (const patch of [
+    // Rear limb, high crown and its offset second peak.
+    [deep, -.479, .545, -.221, .175, .116, .176, .031], [deep, -.277, .614, -.311, .223, .158, .162, .014],
+    [myrtle, -.122, .725, -.338, .196, .133, .184, -.013], [deep, .125, .644, -.25, .231, .147, .196, .037],
+    [myrtle, .357, .676, -.236, .197, .152, .209, -.031], [deep, .511, .575, -.202, .189, .098, .146, -.049],
+    [myrtle, -.388, .728, -.102, .223, .137, .206, .06], [sage, -.319, .853, -.049, .154, .092, .185, .018],
+    [myrtle, -.124, .811, -.095, .238, .165, .228, .004], [sage, -.096, .911, -.007, .174, .078, .153, -.014],
+    [sage, .124, .85, -.049, .178, .089, .216, -.038], [myrtle, .303, .777, -.056, .171, .141, .212, .022],
+    [sage, .441, .773, -.083, .149, .103, .169, -.048],
+
+    // The left arm hangs lower than the rest, reaching back down to the grass.
+    [deep, -.616, .364, .021, .11, .097, .132, .051], [myrtle, -.612, .487, .118, .11, .096, .138, .069],
+    [sage, -.56, .603, -.028, .134, .104, .153, .033], [deep, -.456, .53, .167, .171, .103, .149, -.021],
+    [myrtle, -.419, .624, .185, .133, .104, .194, .054], [deep, -.398, .422, .244, .116, .072, .108, -.018],
+    [myrtle, -.519, .493, .277, .091, .072, .084, -.023],
+
+    // Stagger the leaves across the front to reveal the dark scaffold below.
+    [deep, -.244, .671, .224, .206, .139, .185, .032], [myrtle, -.258, .791, .187, .194, .127, .159, .028],
+    [myrtle, -.077, .669, .32, .15, .112, .147, -.05], [deep, .069, .768, .198, .199, .137, .246, .046],
+    [myrtle, .016, .83, .186, .143, .105, .16, -.021], [deep, .235, .682, .227, .185, .121, .167, .015],
+    [myrtle, .286, .726, .27, .16, .111, .163, -.042], [sage, .369, .686, .147, .133, .079, .141, -.038],
+    [deep, .482, .566, .092, .193, .113, .195, -.023], [myrtle, .588, .611, .015, .137, .108, .163, -.036],
+    [deep, .572, .447, .164, .139, .094, .145, -.034], [myrtle, .473, .497, .275, .114, .089, .117, .017],
+    [deep, .64, .435, .123, .085, .069, .091, .02]
+  ]) foliage(g, ...patch)
+  for (const tuft of [
+    [-.201, -.029, .086, -.049], [-.154, .072, .086], [-.089, .15, .056], [.104, .163, .052], [.154, -.055, .094],
+    [.205, .052, .083, .047]
+  ]) grass(g, ...tuft)
   bluebonnet(g, -.21, .064, .111, -.027)
   bluebonnet(g, -.175, .109, .132, .006)
   bluebonnet(g, .154, .098, .093, .028)

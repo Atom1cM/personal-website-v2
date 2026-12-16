@@ -20,16 +20,13 @@ export function setAddress(id, push = false) {
   const hash = '#' + id
   if (location.hash === hash || (!push && !location.hash && id === 'trailhead')) return
   const wait = 175 - (performance.now() - lastWrite)
-  if (!push && wait > 0) {
-    const from = location.href
-    const timer = setTimeout(() => {
-      pending = null
-      if (location.href === from) setAddress(id)
-    }, Math.ceil(wait))
-    pending = { timer, from, hash }
-    return
-  }
-  write(hash, push)
+  if (push || wait <= 0) return write(hash, push)
+  const from = location.href
+  const timer = setTimeout(() => {
+    pending = null
+    if (location.href === from) setAddress(id)
+  }, Math.ceil(wait))
+  pending = { timer, from, hash }
 }
 
 function write(hash, push) {

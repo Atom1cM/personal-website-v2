@@ -1,45 +1,20 @@
 import { TAU } from '../route.js'
-import { between, staticModels } from './craft.js'
+import { between, sheet, staticModels, trim } from './craft.js'
 
 const { cos, sin } = Math
 
-// The original cuts all span 464 units. Draw in that frame (including the
-// clear margins) and turn it upright once, as each point enters the mesh.
 // Clip trailing leaves at the cut edge without flattening their folds.
-function trim(points, axis, edge, sign) {
-  const out = []
-  let a = points.at(-1)
-  for (const b of points) {
-    const da = (a[axis] - edge) * sign, db = (b[axis] - edge) * sign
-    if (da * db < 0) out.push(between(a, b, da / (da - db)))
-    if (db >= 0) out.push(b)
-    a = b
-  }
-  return out
-}
-
 function drawing(g, height, cut = height) {
-  const point = ([x, y, z]) => [(x - 232) / 464, (height - y) / 464, z / 464]
-  return {
-    face(ink, points, low, high) {
-      if (points.some(p => p[0] < 0)) points = trim(points, 0, 0, 1)
-      if (points.some(p => p[0] > 464)) points = trim(points, 0, 464, -1)
-      if (points.some(p => p[1] > cut)) points = trim(points, 1, cut, -1)
-      if (points.length >= 3) g.face(ink, points.map(point), low, high)
-    },
-    rod(ink, a, b, r, s, sides = 5) {
-      g.rod(ink, point(a), point(b), r / 464, s / 464, sides)
-    },
-    oval(ink, p, radii, sides, rings, tilt = 0) {
-      g.oval(ink, point(p), radii.map(r => r / 464), sides, rings, -tilt)
-    }
-  }
+  return sheet(g, 464, height, points => {
+    const sides = trim(trim(points, 0, 0, 1), 0, 464, -1)
+    return trim(sides, 1, cut, -1)
+  })
 }
 
 function stem(g, ink, radius, path) {
   const taper = i => radius * (1 - .44 * i / (path.length - 1))
   for (let i = 1; i < path.length; i++) {
-    g.rod(ink, path[i - 1], path[i], taper(i - 1), taper(i))
+    g.rod(ink, path[i - 1], path[i], taper(i - 1), taper(i), 5)
   }
 }
 
@@ -141,14 +116,14 @@ function bloom(g, [x, y, z], radius, aspect, roll, count, colors) {
     }
   }
   const r = radius * (narrow ? .34 : .303)
-  g.oval(0xa05724, point(.01, .042, .052), [r * 1.07, r * aspect * 1.07, r * .39], 12, 4, roll)
-  g.oval(pollen, point(0, 0, .111), [r, r * aspect, r * .52], 12, 5, roll)
+  g.oval(0xa05724, point(.01, .042, .052), [r * 1.07, r * aspect * 1.07, r * .39], 12, 4, -roll)
+  g.oval(pollen, point(0, 0, .111), [r, r * aspect, r * .52], 12, 5, -roll)
   const seeds = radius > 40 ? 25 : 13
   for (let i = 0; i < seeds; i++) {
     const a = i * 2.4, k = Math.sqrt((i + .5) / seeds)
     const p = point(.255 * k * cos(a), .255 * k * sin(a), .11 + .161 * Math.sqrt(1 - .62 * k * k))
     const size = r * (seeds > 15 ? .126 : .16)
-    g.oval(i % 3 ? 0xffce45 : 0xffec95, p, [size, size * aspect, size * .88], 4, 2, roll)
+    g.oval(i % 3 ? 0xffce45 : 0xffec95, p, [size, size * aspect, size * .88], 4, 2, -roll)
   }
 }
 
@@ -465,7 +440,7 @@ function poppy(g, [x, y, z], r, h, lean, opening, roll) {
       g.face(ink, [left[2], fold, left[3]], 1, .82)
     }
   }
-  g.oval(0x506f37, [base[0], base[1] - 2, z], [.21 * r, .103 * r, .12 * r], 8, 4, roll)
+  g.oval(0x506f37, [base[0], base[1] - 2, z], [.21 * r, .103 * r, .12 * r], 8, 4, -roll)
   if (opening < .24) return
   const core = [x + .47 * lean, y + h * .57, z + 4]
   for (let i = 0; i < 11; i++) {
@@ -473,7 +448,7 @@ function poppy(g, [x, y, z], r, h, lean, opening, roll) {
     const tip = [x + spread, y + (.108 + .083 * sin(a) + .045 * cos(i * .9)) * h + spread * roll,
       z + 4 + 8 * sin(a)]
     g.rod(0xffbf24, core, tip, .011 * r, .014 * r, 4)
-    g.oval(i % 3 ? 0xffef7a : 0xffd83a, tip, [.032 * r, .069 * r, .034 * r], 5, 3, spread / r)
+    g.oval(i % 3 ? 0xffef7a : 0xffd83a, tip, [.032 * r, .069 * r, .034 * r], 5, 3, -spread / r)
   }
 }
 
@@ -601,7 +576,7 @@ function daisies(g) {
   stem(g, 0x31594b, 4, [[244, 278, -7], [215, 156, -1], [209, 105, 4]])
   stem(g, 0x3d6554, 4, [[172, 254, 1], [124, 165, 5]])
   stem(g, 0x64794b, 3.8, [[337, 244, -8], [374, 153, 2]])
-  g.oval(0x897ea6, [139, 119, 2], [11, 16, 9], 8, 5, -.5)
+  g.oval(0x897ea6, [139, 119, 2], [11, 16, 9], 8, 5, .5)
   blade(g, 0x638252, [146, 135, 7], [128, 112, 11], 14, -4)
   blade(g, 0x2f6855, [146, 135, 8], [143, 110, 13], 14, 4)
   fan(g, [235, 326, -2], [

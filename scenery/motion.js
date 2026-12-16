@@ -1,6 +1,6 @@
 // Model builders animate their own local pivots in active seconds. After a
 // camera move only the models still in the shot can request another frame.
-export function createMotion(context, reduced, schedule, repaint) {
+export function createMotion(context, reduced, schedule, repaint, railway) {
   const map = document.querySelector('#map')
   const actors = new WeakMap()
   const visible = []
@@ -11,7 +11,9 @@ export function createMotion(context, reduced, schedule, repaint) {
   }
   function wake() {
     pause()
-    if (visible.length && !document.hidden && !map.open) repaint()
+    if (document.hidden || map.open) return
+    if (visible.length) repaint()
+    else if (railway.visible && !reduced.matches && !context.isContextLost()) schedule()
   }
   map.addEventListener('close', wake)
   document.addEventListener('visibilitychange', wake)
@@ -34,28 +36,26 @@ export function createMotion(context, reduced, schedule, repaint) {
     visible.push(actor)
   }
 
-  function step(now = performance.now(), atRest = false) {
-    if (!visible.length) {
-      pause()
-      return false
-    }
+  function step(position, now = performance.now(), atRest = false) {
     const live = !reduced.matches && !document.hidden && !map.open && !context.isContextLost()
+    // A shortcut can render just ahead of the next display timestamp.
     if (previous !== undefined) now = Math.max(now, previous)
     const dt = live && previous !== undefined ? (now - previous) / 1000 : 0
-    previous = live ? now : undefined
-    // Small motions like ripples and fire don't need 165 full-scene
-    // draws per second. The train always runs at the display's own rate.
-    const update = !live || !atRest || painted === undefined || now - painted >= 16
+    const train = railway.paint(position, dt, reduced.matches)
+    previous = live && (visible.length || railway.visible) ? now : undefined
+    // Keep the train on the display clock even through the tunnel.
+    // Smaller motions such as ripples and fire can skip intermediate draws.
     let running = false
     for (const actor of visible) {
-      actor.time = reduced.matches ? 0 : Math.min(actor.duration, actor.time + dt)
+      if (reduced.matches) actor.time = 0
+      else if (painted !== undefined) actor.time = Math.min(actor.duration, actor.time + dt)
       running ||= actor.time < actor.duration
     }
-    if (live && running) schedule()
-    if (!update && running) return false
-    painted = live ? now : undefined
+    if (live && (running || railway.visible)) schedule()
+    if (running && live && atRest && painted !== undefined && now - painted < 16) return train
+    painted = live && visible.length ? now : undefined
     for (const actor of visible) actor.animate(actor.time)
-    return true
+    return train || visible.length > 0
   }
   return { begin, include, step, pause }
 }
