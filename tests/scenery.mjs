@@ -60,8 +60,7 @@ function geometry(name, model) {
 }
 
 for (const name of names) {
-  const module = await loadScenery(name)
-  const create = module.create || module.createGate || module.createBay
+  const { create } = await loadScenery(name)
   const model = create(name)
   assert.ok(model?.isObject3D, name + ' did not build')
   const rest = pose(name, model)

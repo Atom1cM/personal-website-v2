@@ -201,15 +201,13 @@ export async function prepareGraphics(context, signal) {
 function uniforms(gl, program) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program))
   gl.useProgram(program)
-  const location = name => gl.getUniformLocation(program, name)
-  return {
-    program, frame: location('frame'), light: location('light'), hazeColor: location('hazeColor'),
-    fire: location('fire'), lantern: location('lantern'),
-    quick: location('quick'), shadow: location('shadow'), shadeMap: location('shadeMap'),
-    modelView: location('modelView'), projection: location('projection'),
-    paint: location('paint'), density: location('density'), cut: location('cut'),
-    contrast: location('contrast'), opacity: location('opacity')
+  const slots = { program }
+  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS)
+  for (let i = 0; i < count; i++) {
+    const { name } = gl.getActiveUniform(program, i)
+    slots[name] = gl.getUniformLocation(program, name)
   }
+  return slots
 }
 
 export function createPainter({ context: gl, programs }, repaint) {

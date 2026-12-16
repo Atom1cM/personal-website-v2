@@ -1,17 +1,11 @@
-import { Color, Group, SRGBColorSpace } from 'three'
-import { craft } from './craft.js'
+import { seeded } from '../route.js'
+import { Color, SRGBColorSpace } from 'three'
+import { animated, craft, group } from './craft.js'
 
 // The harbour has its own night palette. Light comes from the crescent on
 // the left, with little pools of warm light reflected from the city and Gate.
 const brass = 0xf5af51, honey = 0xffd77f, cream = 0xffedb7
 const panes = [brass, 0xe9a157, honey, 0xffcb78, cream, 0x98c9d8]
-
-function dice(seed) {
-  return () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
 
 function pacific() {
   const g = craft()
@@ -49,7 +43,7 @@ function ripple(g, ink, x, z, width, depth, y, light = 1) {
 }
 
 function reflections(g) {
-  const random = dice(419)
+  const random = seeded(419)
   const pick = list => list[Math.floor(random() * list.length)]
   const blue = [0x416586, 0x406582, 0x11334f, 0x10294c, 0x2d6581, 0x6394a6]
   for (let i = 0; i < 560; i++) {
@@ -241,7 +235,7 @@ function fremont(g) {
 }
 
 function city(g) {
-  const random = dice(1850)
+  const random = seeded(1850)
   // Low headlands on either side of the strait, fading into the sky.
   let point = [-35, .14, -9.8]
   for (let i = 1; i <= 96; i++) {
@@ -301,7 +295,7 @@ function cottage(g, x, y, z, wide) {
 }
 
 function island(g) {
-  const random = dice(718)
+  const random = seeded(718)
   // Cross sections from the western toe through the bridge landing to
   // the eastern spit. The second fold forms a dark ridge above the rocks.
   const sections = [
@@ -408,7 +402,7 @@ function ferry() {
     ripple(g, 0x8cc5d1, -.157, .07 * s, .057, .013, .005)
     ripple(g, 0xe2f7f1, .088, .022 * s, .046, .019, .005)
   }
-  const random = dice(32)
+  const random = seeded(32)
   for (let i = 0; i < 16; i++) {
     const x = random() * .147 - .079
     ripple(g, i % 2 ? brass : honey, x, .041 + random() * .084, .011 + random() * .036, .018, .0046, 1.06 - .054 * i)
@@ -416,18 +410,14 @@ function ferry() {
   return g.mesh(false)
 }
 
-export function createBay() {
-  const root = new Group()
+export function create() {
   const shore = craft()
   city(shore)
   island(shore)
   reflections(shore)
   const boat = ferry()
   boat.position.z = -.6
-  root.add(pacific(), shore.mesh(false), boat)
-  root.userData.animate = seconds => {
+  return animated(group(pacific(), shore.mesh(false), boat), seconds => {
     boat.position.x = (4.91 + seconds * .079) % 11.2 - 4.5
-  }
-  root.userData.animate(0)
-  return root
+  })
 }

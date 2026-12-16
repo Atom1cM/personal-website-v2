@@ -1,6 +1,5 @@
-import { Group } from 'three'
 import { TAU } from '../route.js'
-import { craft } from './craft.js'
+import { animated, craft, group } from './craft.js'
 
 const bark = 0x53271e, umber = 0x743522, cedar = 0xa74428
 const oak = 0xc27538, straw = 0xffca72, honey = 0xe79c48
@@ -402,18 +401,14 @@ function cascade() {
   const high = current(upper, .76, .19)
   const low = current(lower, .68, .67)
   const foam = froth(bank)
-  const root = new Group()
-  root.add(bank.mesh(), high.streaks, low.streaks, foam)
-  root.userData.animate = seconds => {
+  return animated(group(bank.mesh(), high.streaks, low.streaks, foam), seconds => {
     high.move(seconds)
     low.move(seconds)
     const swell = Math.sin(TAU * seconds / 1.17)
     foam.scale.y = .89 + .143 * swell + .048 * Math.sin(seconds * 11)
     foam.position.x = swell * .009
     foam.position.z = .008 * Math.sin(seconds * 6.8)
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
 
 // The race is centred just in front of the west wall. The projecting
@@ -797,17 +792,10 @@ function mill() {
   chimneyAndDormer(house)
   planter(house)
   const wheel = waterwheel()
-  const root = new Group()
-  root.add(house.mesh(), wheel)
-  root.userData.animate = seconds => {
+  return animated(group(house.mesh(), wheel), seconds => {
     wheel.rotation.z = -.28 - seconds * TAU / 10.5
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
 
-export function create(name) {
-  if (name === 'mill') return mill()
-  if (name === 'swordfern') return swordfern()
-  if (name === 'cascade') return cascade()
-}
+const makers = { mill, swordfern, cascade }
+export const create = name => makers[name]()

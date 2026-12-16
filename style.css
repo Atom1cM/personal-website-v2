@@ -24,8 +24,8 @@ button { border: 0; padding: 0; background: none }
 :focus-visible { outline: 3px solid #a32918; outline-offset: 5px }
 [hidden] { display: none !important }
 header, .stage, .route, .advance { position: fixed }
-header { top: max(3.8svh, var(--safe-top) + 8px) }
 header {
+  top: max(3.8svh, var(--safe-top) + 8px);
   z-index: 2;
   inset-inline: var(--gutter);
   display: flex;
@@ -263,7 +263,6 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   pointer-events: none;
   visibility: hidden;
 }
-.foliage.right { left: auto; right: 0 }
 .foliage.ground {
   width: min(21vw, 32.5svh, 464px);
   bottom: 0;
@@ -275,7 +274,7 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   top: max(15.6svh, var(--safe-top) + 62px);
   margin-left: -.4vw;
 }
-.foliage.right { margin-inline: 0 -1.1vw }
+.foliage.right { left: auto; right: 0; margin-inline: 0 -1.1vw }
 .foliage.fir {
   width: min(17vw, 25svh, 53svh - 207px, 400px);
   top: max(11.5svh, 3.8svh + 60px, var(--safe-top) + 62px);
@@ -804,8 +803,9 @@ dialog h2 {
   .preferences button::after { content: 'Off' / ''; width: 2em; height: auto; border: none }
   .preferences [aria-pressed=true]::after { content: 'On' / '' }
 }
-.switch-map { display: none; font-weight: 900; min-height: 44px; text-decoration: underline; text-underline-offset: .23em }
-.read-story { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-weight: 900; text-decoration: underline; text-underline-offset: .23em }
+.map-actions > * { min-height: 44px; font-weight: 900; text-decoration: underline; text-underline-offset: .23em }
+.switch-map { display: none }
+.read-story { display: inline-flex; align-items: center; gap: 9px }
 .read-story svg { stroke-width: 2 }
 .plot {
   position: absolute;
@@ -893,15 +893,16 @@ dialog a:last-child .stamp { display: none }
   .itinerary nav { margin-bottom: 4px }
   .close { right: 5px; top: calc(var(--pad) - 3px) }
 }
+@media (max-width: 362px), (max-height: 665px) {
+  .itinerary .endpoints { display: none }
+}
 @media (max-width: 362px), (max-width: 775px) and (max-height: 665px), (max-height: 602px) {
   .itinerary nav a { font-size: 14px; gap: 6px; min-height: 44px }
   .itinerary nav a .stamp { width: 32px }
-  .itinerary .endpoints { display: none }
   .itinerary h2 { font-size: min(32px, (100vw - var(--safe-left) - var(--safe-right)) * .1); min-height: 30px; margin-bottom: 10px }
   .close { top: max(2px, var(--pad) - 6px) }
 }
 @media (min-width: 776px) and (max-height: 665px) {
-  .itinerary .endpoints { display: none }
   .itinerary h2 { margin-bottom: 12px }
   .close { top: var(--pad) }
 }
@@ -1036,13 +1037,13 @@ dialog a:last-child .stamp { display: none }
 }
 @media screen and (aspect-ratio > 9/10) and ((max-width: 966px) or (max-height: 620px)) {
   .paper.map-button { --nick: 0px; --stub: 20px; --stub-tint: #fff8e766 }
+  header { top: max(3svh, var(--safe-top) + 8px); --header-gap: 2vw }
+  .counter, .chapter:where(#summit) .note { display: none }
   .folded-map { width: 40px }
   .map-name { margin-inline: 5px 13px }
 }
 @media screen and (aspect-ratio > 9/10) and (max-width: 966px) {
-  header { top: max(3svh, var(--safe-top) + 8px); --header-gap: 2vw }
   .paper { min-height: 42px; font-size: 15px; padding-inline: 13px }
-  .counter, .chapter:where(#summit) .note { display: none }
   .intro { top: 11% }
   .chapter .note { font-size: min(3.4vw,4.5svh) }
   .chapter h2 { font-size: min(4.4vw,7.5svh) }
@@ -1060,9 +1061,7 @@ dialog a:last-child .stamp { display: none }
 }
 @media screen and (aspect-ratio > 9/10) and (max-height: 620px) {
   .skyline > div { top: 33.5%; height: 33% }
-  header { top: max(3svh, var(--safe-top) + 8px); --header-gap: 2vw }
   .paper { font-size: 14px; min-height: 37px; padding-inline: 11px; gap: 6px }
-  .counter, .chapter:where(#summit) .note { display: none }
   .intro { top: max(33px,7.5%) }
   .intro .note { font-size: min(4.7vw, 5.8svh); margin-bottom: .16em }
   h1 { font-size: min(8.55vw, 14.1svh) }
@@ -1110,8 +1109,8 @@ dialog a:last-child .stamp { display: none }
   .chapter:where(#travel) h2 { font-size: 6.7svh }
   .chapter p { font-size: 12px; max-width: 22em }
   .chapter:where(#washington, #summit) p { max-width: 18em }
-  .chapter:where(#washington) p { margin-top: .35em }
-  .chapter:where(#travel) p { max-width: 17em; margin-top: .35em }
+  .chapter:where(#washington, #travel) p { margin-top: .35em }
+  .chapter:where(#travel) p { max-width: 17em }
 }
 @media screen and (max-aspect-ratio: 9/10) {
   :root { --gutter: 4vw }
@@ -1171,7 +1170,7 @@ dialog a:last-child .stamp { display: none }
   .paper.advance { --advance-gap: 4.8svh; min-height: 39px }
 }
 @media screen and (max-width: 400px), screen and (max-height: 620px) {
-  .links a { gap: .24em; padding-inline: .66em }
+  .links a { gap: .24em }
 }
 @media screen and (max-width: 480px), screen and (max-height: 620px) {
   .links a { padding-inline: .54em }
@@ -1426,6 +1425,7 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
 }
 @media (forced-colors: active) {
   :root:not(.trail) { --reading-paper: Canvas }
+  :root:not(.trail) .sunrise::after { display: none }
 }
 :root:not(.trail) :is(.stage > :not(.journal), .map-button, .skip, .advance, .route, .steps) { display: none }
 :root:not(.trail) body {
@@ -1605,10 +1605,6 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
   :root:not(.trail) section::before { width: 2.5rem; margin-bottom: .5rem }
   :root:not(.trail) .note { width: auto }
   :root:not(.trail) .chapter .profile { font-size: 1rem }
-}
-@media (forced-colors: active) {
-  :root:not(.trail) { background: Canvas }
-  :root:not(.trail) .sunrise::after { display: none }
 }
 
 }

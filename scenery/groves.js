@@ -1,17 +1,7 @@
-import { Object3D } from 'three'
-import { TAU } from '../route.js'
-import { craft } from './craft.js'
+import { seeded, TAU } from '../route.js'
+import { between, shift, staticModels } from './craft.js'
 
 const { cos, sin } = Math
-const shift = ([x, y, z], u, v, w) => [x + u, y + v, z + w]
-const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
-
-function sequence(seed) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
 
 // Sweep the same bark ridges around each bend in a limb. Each knot in the
 // spine specifies x, y, z and radius. Smaller forks tuck into the parent.
@@ -177,7 +167,7 @@ const blush = [0xb84c6d, 0xe7778d, 0xffacb6, 0xffddd0]
 const rose = [0xa03b5b, 0xd2617e, 0xf28da0, 0xffbcb9]
 const pearl = [0xd46174, 0xf08a9b, 0xffc3c2, 0xffefda]
 
-function sakura(g, random) {
+function sakura(g, random = seeded(162)) {
   // The cherry leans left of the centre of its illustration. Preserve the
   // high open fork and the small, low bough reaching out to the right.
   roots(g, -.238, 0, 1)
@@ -279,7 +269,7 @@ function mapleLeaf(g, p, r, ink, turn, yaw) {
   }
 }
 
-function maplepass(g, random) {
+function maplepass(g, random = seeded(162)) {
   // The gold behind the large vermilion maple belongs to a second tree.
   limb(g, [[-.162, -.045, -.082, .035], [-.17, .117, -.102, .019], [-.193, .217, -.103, .015],
     [-.181, .292, -.11, .013], [-.232, .383, -.088, .01], [-.267, .601, -.052, .003]], 7)
@@ -430,7 +420,7 @@ function larch(g, random, x, z, height, radius, levels) {
   g.leaf(0xe9951d, axis(.91), shift(axis(.993), -.019, 0, -.02), .028, -.87, .005)
 }
 
-function goldenlarch(g, random) {
+function goldenlarch(g, random = seeded(162)) {
   larch(g, random, -.049, -.053, .932, .278, 9)
   larch(g, random, .201, -.085, .739, .196, 7)
   stone(g, -.016, .073, .15, .152, .082)
@@ -561,7 +551,7 @@ function sword(g, base, tip, width, arch, roll, ink) {
   }
 }
 
-function irises(g, random) {
+function irises(g, random = seeded(162)) {
   const green = [0x326242, 0x577c3b, 0x7c963b, 0x438157]
   function stalk(x, z, p) {
     const foot = [x, -.034, z]
@@ -616,21 +606,4 @@ function irises(g, random) {
   bush(g, random, .588, .145, .111, sage, 0xffc1c1)
 }
 
-const makers = { sakura, maplepass, goldenlarch, irises }
-let cherryGeometry
-
-export function create(name) {
-  // The two campus cherries share the static buffers but are culled and
-  // shadowed independently on opposite sides of the school.
-  if (name === 'sakura' && cherryGeometry) {
-    const tree = new Object3D()
-    tree.geometry = cherryGeometry
-    tree.style = { cast: true }
-    return tree
-  }
-  const g = craft()
-  makers[name](g, sequence(162))
-  const part = g.mesh()
-  if (name === 'sakura') cherryGeometry = part.geometry
-  return part
-}
+export const create = staticModels({ sakura, maplepass, goldenlarch, irises }, true, 'sakura')

@@ -1,6 +1,6 @@
 import {
   campus, campusAngle, cameraBearing, cellDepth, cellWidth, crossings, deckHeight, end, extent,
-  forest, gridWidth, lakeside, length, lerp, path, sampleGrid, slope, smooth, solarAngle, TAU, trailScale
+  forest, gridWidth, lakeside, length, lerp, path, sampleGrid, seeded, slope, smooth, solarAngle, TAU, trailScale
 } from './route.js'
 
 const streams = [
@@ -55,14 +55,6 @@ function heightAt(east, distance) {
 
 function ground(east, distance, lift = 0) {
   return [east, heightAt(east, distance) + lift, -distance]
-}
-
-function seeded(seed) {
-  let state = seed
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-    return state / 4294967296
-  }
 }
 
 // Decode the small paper palette once. The vertex shader expects linear RGB.

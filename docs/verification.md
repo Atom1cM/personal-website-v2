@@ -63,88 +63,11 @@ Local checks parsed both pages with scripts disabled, including their first 2 Ki
 
 A clean export reproduced all 24 generated artwork and font files byte for byte. The other three web assets are independent inputs. The local archive retains 120 superseded source and artwork files plus four older desktop and phone previews. Each folder under `.local-archive/retired-*` has a manifest of original paths, sizes and SHA-256 checksums for recovery.
 
-## December 14 archive
+## Earlier builds
 
-The following benchmarks and layout sweeps preceded the complete scenery remodel. The [former route](route-dec14.webp), [earlier reading view and About](pages-dec14.webp) and [railway crossing](railway-dec14.webp) show that build. The [December 12 report](report.md) documents the earlier map and story.
+The [December 12 report](https://github.com/Atom1cM/personal-website-v2/blob/9f09aad50421ada92c507ed5dc730f66f486925a/docs/report.md) and [December 14 archive](https://github.com/Atom1cM/personal-website-v2/blob/9f09aad50421ada92c507ed5dc730f66f486925a/docs/verification.md#december-14-archive) include the previous screenshots and benchmarks.
 
-### Frame pacing
-
-The old railway waited for a timer before asking the browser for a frame. The new version uses the trail’s single animation loop and advances the wheels, body and steam from the same display timestamp. The clock runs at the same speed through a slow frame and stops for the map, background tabs, reduced motion and graphics interruptions. A moving train can use more frames per second on a fast screen.
-
-| Visible train at rest | Earlier build | Local preview |
-| --- | ---: | ---: |
-| Desktop updates per second | 24.8 | 165.0 |
-| Phone viewport updates per second | 25.1 | 163.9 |
-| Desktop median redraw interval | 42.3 ms | 6.1 ms |
-| Phone viewport median redraw interval | 42.3 ms | 6.1 ms |
-| Desktop 95th percentile interval | 42.6 ms | 6.2 ms |
-| Phone viewport 95th percentile interval | 42.5 ms | 6.3 ms |
-
-The table gives medians from three alternating 4.6-second samples per version and viewport in headless Edge 159. Both 1440 × 900 at pixel ratio 1 and 390 × 844 at pixel ratio 2 used the same RTX 5070 Laptop GPU and 165 Hz frame clock. The test counted color passes on the actual WebGL canvas. The local preview drew once per browser frame in all 4,536 sampled frames. Six callback intervals exceeded 17 ms, with a maximum of 19 ms. During a separate arrival from Quantum, median redraw spacing was 6.1 ms in both layouts.
-
-Edge’s first compositor trace included 20 dropped frames on desktop. Eighteen came in the first 109 ms of tracing. A second trace started sampling 840 ms after enabling the profiler. It recorded 842 display events per viewport in 5.1 seconds and no dropped frames. A headless compositor cannot establish physical display timing. Windows WebKit offered far fewer callbacks, especially under concurrent load. Its timing does not predict Safari on an iPhone.
-
-### Rendering work
-
-When the camera rests, the train reuses the camera, terrain visibility, lighting and chapter layout. Separate checks for the camera and the sun retain offscreen objects that can still cast a shadow. Once the last coach and its shadow disappear, the display clock continues without drawing until the engine returns. New artwork, resizing and WebGL recovery still refresh the full view.
-
-| Identical 468-step crossing | Earlier build | Revised renderer |
-| --- | ---: | ---: |
-| Desktop draw calls | 43,323 | 38,034 |
-| Phone viewport draw calls | 23,494 | 19,368 |
-| Desktop frames skipped behind the hills | 18 | 37 |
-| Phone viewport frames skipped behind the hills | 69 | 109 |
-
-These counts use the same 19.5-second simulation at 24 samples per second. They isolate work per step from the increase in refresh rate. Draw calls fell **12.2% on desktop and 17.6% at phone size**. The same comparison during walks in both directions showed 12.0% and 24.9% fewer draw calls. The scene retained full resolution at rest, 4× antialiasing, live shadows and the same geometry.
-
-Hardware readback covered 816 sampled frames at desktop, portrait, landscape and ultrawide sizes. Of 1,201,809,900 pixels, 60 varied by a single color level. Repeating the unchanged control produced 48 such differences. Layout and viewport dimensions matched throughout. The controlled clock passed 86 checks, including 60, 90, 120, 144 and 165 Hz schedules, interrupted frames, pauses, shortcuts and a stationary touch between stops.
-
-### First walk
-
-The renderer now uploads one nearby illustration per moving frame when possible. In the camp approach, the busiest frame went from six new textures to one. Peak uploads including mipmaps fell from 5.105 MB to 1.867 MB. The callback that revealed camp took 1.51 ms instead of 3.47 ms. The mill reveal took 1.66 ms instead of 2.92 ms. The test saw each of the 31 landmarks upload once on a complete walk.
-
-Spreading the uploads across frames used slightly more CPU time in total. It can also place nearby art in GPU memory before a visitor changes direction. Immediate map jumps still upload on demand. There was no extra upload work at rest at TD.
-
-### Terrain rendering
-
-The original prototype estimated a 43.8% reduction on an earlier scene. This hardware comparison uses the revised mountain peaks, train and shoreline. It isolates terrain grouping, visibility tests, shadow coverage and updates to the static scene root. It predates the separate railway and landmark changes above.
-
-| Moving-frame measurement | Before | After |
-| --- | ---: | ---: |
-| All triangles, mean | 76,519 | 46,278 |
-| Terrain triangles, mean | 68,286 | 38,045 |
-| Terrain triangles in the shadow pass, mean | 25,472 | 9,776 |
-| Draw calls, mean | 61.58 | 67.43 |
-| GPU time at full detail, median | 0.298 ms | 0.239 ms |
-| GPU time at full detail, 95th percentile | 0.514 ms | 0.505 ms |
-| GPU time at adaptive detail, median | 0.243 ms | 0.183 ms |
-| GPU time at adaptive detail, 95th percentile | 0.503 ms | 0.606 ms |
-| CPU time at adaptive detail, median | 0.170 ms | 0.185 ms |
-
-The renderer submitted **44.3% fewer terrain triangles** and **39.5% fewer triangles overall**. Terrain triangles in the shadow pass fell 61.6%. Smaller batches increased draw calls and CPU time slightly. Median GPU time fell in both configurations. The 95th percentile rose by 0.103 ms with adaptive detail.
-
-The test used an NVIDIA GeForce RTX 5070 Laptop GPU through ANGLE Direct3D 11 and WebGL 2 with 4× MSAA. It sampled 351 positions at each of eight viewport sizes, including 64 stops and 2,744 moving positions. GPU timer queries covered the drawing work, and CPU timing covered the world update and draw submission. The measurements exclude network loading, DOM layout, compositing and display timing. All phone-sized measurements used the laptop GPU.
-
-All 2,808 geometry comparisons passed. The two full sweeps in opposite orders measured 32,928 moving frames per version at adaptive detail. The largest pixel differences occurred during the translucent bridge reveal, where repeat runs of the unchanged control also varied.
-
-### Navigation and accessibility
-
-- The route tests check all eight chapters at 1440 × 900, 390 × 844 and 320 × 568. They cover the map, direct links, keyboard, browser history, zoom, rotation-sized resizes, motion settings, context loss and the reading fallback.
-- Eight rotations with a delayed WebKit resize event preserved the summit. All 20 gesture tests in Edge and Chromium passed with motion on and off. A sideways swipe or a canceled drag keeps the current chapter. Both new regression tests reproduced the failures in the earlier build.
-- Six iPhone profiles in Windows WebKit 27.2 and five Android profiles in Edge passed the emulated phone checks. The compact layout tests in those engines covered 448 chapter views and 96 map views.
-- The layout sweep covered 616 stop and viewport combinations, 304 landscape cutout views and 120 portrait cutout views. No clipping or control collisions were detected. Short landscape layouts keep the advance button to the right of the hiker. Both the reading view and About fit on one page in the Letter and A4 print tests.
-- NVDA 2026.3.2 ran with Edge on an isolated Windows desktop. Its speech queue exposed each heading, paragraph and illustration description, the two roles and dates on About, and the map controls. Five subsequent runs captured 160 actions, including native automatic announcements for all eight stops. Reading past each paragraph kept the current chapter and scroll position.
-- With Motion focused, enabling system reduced motion transferred focus to Close. Escape returned to Trail map. The current compact dialog names the route “North Texas to San Francisco.”
-- Native notifications keep the paragraph from appearing a second time in NVDA browse mode. Where the browser lacks the API or blocks it, an ARIA live region carries the announcement. Browser checks covered 44 fallback cases and 24 default and restricted notification cases across Edge, Chromium and Windows WebKit. Automatic speech from the fallback remains unverified. These checks do not establish full WCAG conformance.
-- Across desktop and phone-sized tours, Edge recorded zero Web Audio contexts, media players or media requests. The automated route checks also watch for new audio contexts and media downloads.
-
-### Profile and sharing
-
-The trail summarizes the two internships. About lists each employer, city, title, date range and verified work. Graduation and the July 2027 start remain plans.
-
-The [sharing image](../public/lucas-daniel.jpg) is a 1200 × 630 JPEG. All 24 offline checks passed across the default build and a build configured with a reserved example origin. They parsed the homepage and About metadata without JavaScript, including a partial response with the first 2 KiB. The [sample crops](sharing-crops.webp) show the artwork at six sizes. The centered square crop keeps the full name legible. The employer names are difficult to read in the 96-pixel thumbnail.
-
-The site remains local pending a domain. Native LinkedIn, iMessage and Slack previews require a reachable URL. Mobile coverage used browser emulation, including WebKit on Windows. Physical iPhone, Android and Safari testing remains open.
+The six full-size [stamp originals](https://github.com/Atom1cM/personal-website-v2/tree/9f09aad50421ada92c507ed5dc730f66f486925a/assets/props) remain in the same revision. The current export uses a lossless sheet at the exact tile size.
 
 ## Repeating the local checks
 

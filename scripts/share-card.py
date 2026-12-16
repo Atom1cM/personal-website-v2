@@ -93,7 +93,7 @@ def render_card():
     card.paste(scene.resize((1200, 264), LANCZOS), (0, 238))
     letters = Image.open(BytesIO(ink)).convert("RGBA").resize(card.size, LANCZOS)
     card.paste(letters, mask=letters)
-    card.save(CARD, quality=91, subsampling=0, optimize=True)
+    card.save(CARD, quality=85, subsampling=0, optimize=True, progressive=True)
 
 
 def proof(path):

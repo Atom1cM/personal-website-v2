@@ -1,5 +1,5 @@
-import { Color, Group, Vector3 } from 'three'
-import { craft } from './craft.js'
+import { Color, Vector3 } from 'three'
+import { animated, craft, group } from './craft.js'
 
 const tau = 2 * Math.PI
 const iron = 0x352c32, bark = 0x663729, wood = 0xb36639, honey = 0xe7a355
@@ -216,7 +216,7 @@ function tongue(g, path, ink, start = 1, tip = 1) {
 }
 
 function fire() {
-  const root = new Group(), bed = craft(), outer = craft(), core = craft(), sparks = craft()
+  const bed = craft(), outer = craft(), core = craft(), sparks = craft()
   hearth(bed)
   tongue(outer, [[0, -.047, 0, .062, .044], [0, 0, 0, .12, .087], [.009, .109, .004, .169, .129],
     [.028, .235, -.017, .119, .112], [.012, .369, -.012, .087, .079],
@@ -247,9 +247,9 @@ function fire() {
     spark(sparks, x, y, z, size)
   }
   const embers = sparks.mesh(false)
-  root.add(bed.mesh(), shell, heart, embers)
+  const root = group(bed.mesh(), shell, heart, embers)
   root.userData.light = [0, .225, .015]
-  root.userData.animate = t => {
+  return animated(root, t => {
     const breeze = Math.sin(3.73 * t) * .053 + Math.sin(6.12 * t) * .034
     const height = .068 * Math.sin(5.07 * t) + .036 * Math.sin(9.17 * t)
     shell.scale.set(1 - .48 * height, 1 + height, 1)
@@ -264,9 +264,7 @@ function fire() {
     embers.scale.setScalar(size)
     embers.position.set(.034 * Math.sin(t * 3.9), .363 + .509 * phase, .035 * Math.cos(t * 2.2))
     embers.rotation.z = .145 * Math.sin(t * 4.53)
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
 
 function spark(g, x, y, z, r) {
@@ -461,11 +459,5 @@ function cedars() {
   return g.mesh()
 }
 
-export function create(name) {
-  switch (name) {
-    case 'lights': return lights()
-    case 'fire': return fire()
-    case 'chair': return chair()
-    case 'cedars': return cedars()
-  }
-}
+const makers = { lights, fire, chair, cedars }
+export const create = name => makers[name]()

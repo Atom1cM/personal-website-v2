@@ -1,6 +1,6 @@
 import { Group } from 'three'
 import { smooth, TAU } from '../route.js'
-import { craft } from './craft.js'
+import { animated, craft, group } from './craft.js'
 
 const straw = 0xffc566, linen = 0xffefc5, bronze = 0x873e26
 
@@ -375,7 +375,7 @@ function wake(g, x, z, size, duck) {
 }
 
 function ducks() {
-  const root = new Group(), family = new Group()
+  const family = new Group()
   const g = craft()
   drake(g)
   wake(g, .55, 0, 1, true)
@@ -384,9 +384,9 @@ function ducks() {
   const head = drakeHead(), middle = duckling(true), rear = duckling(false)
   head.position.set(.822, .434, 0)
   family.add(g.mesh(false), head, middle, rear)
-  root.add(family)
+  const root = group(family)
   root.userData.duration = 3.2
-  root.userData.animate = seconds => {
+  return animated(root, seconds => {
     const t = seconds / root.userData.duration
     const pulse = (a, b, c) => smooth(t, a, b) - smooth(t, b, c)
     const glide = pulse(.01, .53, 1)
@@ -403,9 +403,7 @@ function ducks() {
     rear.position.set(-.957 + .016 * dip, .087 - .114 * dip + .027 * rise, .053)
     rear.rotation.z = -1.49 * dip + .093 * kick + .237 * (rise + pulse(.08, .194, .265))
     rear.rotation.y = .108 * kick
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
 
 const barn = 0xbc3c26, oxblood = 0x702922, jamb = 0xffdf9a
@@ -584,7 +582,7 @@ function landing(g) {
 }
 
 function boathouse() {
-  const root = new Group(), g = craft()
+  const g = craft()
   landing(g)
   boathouseWalls(g)
   boathouseRoof(g)
@@ -609,8 +607,7 @@ function boathouse() {
   glint(water, 0xffd48b, -.487, .716, .149, .043, .012)
   glint(water, 0xf7d898, .32, .812, .214, .044, .012)
   const reflections = water.mesh(false)
-  root.add(house, reflections)
-  root.userData.animate = seconds => {
+  return animated(group(house, reflections), seconds => {
     const t = (seconds % 16) * TAU / 16
     // Interpolate two drifts across one mesh, from the dock to the far wall.
     const dock = .032 * Math.sin(4 * t)
@@ -620,9 +617,7 @@ function boathouse() {
     // Spread the ripples about the rowboat without lifting them off the lake.
     reflections.scale.z = 1 + .06 * Math.sin(5 * t)
     reflections.position.z = .525 * (1 - reflections.scale.z)
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
 
 export function create(name) {

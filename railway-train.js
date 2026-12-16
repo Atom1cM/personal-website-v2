@@ -1,5 +1,5 @@
 import { Group } from 'three'
-import { metalwork } from './railway-geometry.js'
+import { metalwork, surface } from './railway-geometry.js'
 import { TAU } from './route.js'
 
 const coal = 0x152028, tar = 0x202c2c, fir = 0x0c3930, jade = 0x167653
@@ -212,9 +212,7 @@ export function locomotive() {
     const part = new Group()
     part.position.set(x, .252, 0)
     for (const side of [-1, 1]) {
-      const rim = new Group()
-      rim.geometry = wheel.geometry
-      rim.style = side > 0 ? wheel.style : farRim
+      const rim = surface(wheel.geometry, side > 0 ? wheel.style : farRim)
       rim.position.z = .345 * side
       rim.scale.z = side
       part.add(rim)

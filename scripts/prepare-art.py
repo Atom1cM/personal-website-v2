@@ -42,7 +42,7 @@ def prepare_images():
     # also provides the artwork for the sharing card.
     for name in ("panorama", "panorama-phone"):
         with Image.open(ASSETS / f"level/{name}.webp") as painting:
-            webp(painting, name, quality=67)
+            webp(painting, name, quality=60)
 
     # Three different paper ridges move past one another as the camera turns.
     # Trim faint edge noise in alpha after scaling so the cuts stay sharp.
@@ -61,9 +61,9 @@ def prepare_images():
     # Long edge and WebP quality for the hiker and painted sky details.
     # Keep the walking strips at native resolution.
     images = {
-        "hello": (476, 82), "walk": (476, 82), "summit": (476, 82),
-        "level/sun": (340, 82), "level/cloud": (350, 78),
-        "level/sidewalk": (2664, 78), "level/ascent": (2664, 78), "level/stride": (2664, 78),
+        "hello": (476, 76), "walk": (476, 76), "summit": (476, 76),
+        "level/sun": (340, 76), "level/cloud": (350, 78),
+        "level/sidewalk": (2664, 68), "level/ascent": (2664, 68), "level/stride": (2664, 68),
     }
     for name, (edge, quality) in images.items():
         source = "level/summit-night" if name == "summit" else name
@@ -75,7 +75,7 @@ def prepare_images():
     # Size each copy directly from the master to keep the fine rays intact.
     sun = Image.open(ASSETS / "level/sun.webp")
     sun.thumbnail((224, 224), Image.Resampling.LANCZOS)
-    webp(sun, "sun-small", quality=82)
+    webp(sun, "sun-small", quality=76)
 
     # The lit character lives in the page. A tiny alpha-only copy of each
     # pose lets the same moving sunlight project it onto slopes and bridges.
@@ -98,21 +98,8 @@ def prepare_images():
             index += 1
     webp(masks, "postures", lossless=True)
 
-    # The map and reading view share these six stamps in style.css order.
-    # Texas and coffee use their own SVGs. For the mill and viaduct, keep
-    # the static cutouts in assets/props as inputs. No larger masters exist.
-    names = ("squirrel", "school", "mill", "viaduct", "red", "gull")
-    # Faint edge pixels on these masters shift the framing with automatic
-    # cropping. Keep the original stamp margins in source coordinates.
-    crops = {"squirrel": (56, 29, 1063, 1089), "gull": (9, 13, 401, 482)}
-    tile = 144
-    stamps = Image.new("RGBA", (len(names) * tile, tile))
-    for index, name in enumerate(names):
-        image = Image.open(ASSETS / f"props/landmark-{name}.webp")
-        image = image.crop(crops.get(name) or image.getbbox())
-        image.thumbnail((tile - 6, tile - 6), Image.Resampling.LANCZOS)
-        stamps.alpha_composite(image, (index * tile + (tile - image.width) // 2, (tile - image.height) // 2))
-    webp(stamps, "stamps", quality=80)
+    # Lossless 144px tiles in CSS order: squirrel, school, mill, viaduct, balloon, gull.
+    webp(Image.open(ASSETS / "props/stamps.webp"), "stamps", quality=80)
 
     # These repeating textures have no features that need to cross a tile.
     # Keep both paper colors and quantize only the very faint alpha channel.

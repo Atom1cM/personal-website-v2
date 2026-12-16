@@ -1,5 +1,5 @@
 import { Group } from 'three'
-import { craft } from './craft.js'
+import { animated, craft } from './craft.js'
 import { smooth, TAU } from '../route.js'
 
 // Work in each drawing's original units, measuring up from the soil line.
@@ -257,14 +257,12 @@ function trail() {
   arrow(g)
   const [left, right] = swallowtail(g)
   const root = model(450, 335, g.mesh(), left, right)
-  root.userData.animate = seconds => {
+  return animated(root, seconds => {
     const beat = .5 - .5 * Math.cos(seconds * TAU / 4.8)
     const fold = .24 + .82 * beat ** 3
     left.rotation.y = fold
     right.rotation.y = -fold
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
 
 // Sweep elliptical sections between the two contours of a curl, limb or
@@ -501,7 +499,7 @@ function squirrel() {
   // The first visit and a return both start in the same relaxed pose.
   // The acorn lifts, three small nibbles, then the curl settles behind it.
   root.userData.duration = 4.05
-  root.userData.animate = seconds => {
+  return animated(root, seconds => {
     const t = (seconds - 2.5) / 1.55
     const lift = smooth(t, .08, .26) - smooth(t, .6, .81)
     const bite = lift * (.5 - .5 * Math.cos(TAU * (t - .2) / .15))
@@ -512,9 +510,7 @@ function squirrel() {
     paws.rotation.z = -.154 * lift + .017 * bite
     tail.rotation.z = .165 * flick
     tail.rotation.x = .065 * flick
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
 
 // Ridges in the bark persist from one section to the next, with an
@@ -841,9 +837,5 @@ function fox() {
   return model(254, 205, g.mesh())
 }
 
-export function create(name) {
-  if (name === 'trail') return trail()
-  if (name === 'squirrel') return squirrel()
-  if (name === 'cedar') return cedar()
-  if (name === 'fox') return fox()
-}
+const makers = { trail, squirrel, cedar, fox }
+export const create = name => makers[name]()

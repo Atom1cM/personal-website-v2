@@ -1,3 +1,4 @@
+import { surface } from './railway-geometry.js'
 import { createPainter } from './painter.js'
 import { createSun } from './light.js'
 import { createRailway } from './railway.js'
@@ -7,13 +8,6 @@ import { createMotion } from './scenery/motion.js'
 import { createFraming } from './framing.js'
 import { cameraBearing, deckHeight, length, lerp, path, routeDirection, sampleGrid, slope, smooth, TAU, texas, trailScale } from './route.js'
 
-function sheet(geometry, style = {}) {
-  const mesh = new THREE.Object3D()
-  mesh.geometry = geometry
-  mesh.style = style
-  return mesh
-}
-
 function landscape(scene, tiles, scale) {
   const terrain = []
   for (const { positions, colors, indices, origin, bounds, drift, firstCaster, ranges } of tiles) {
@@ -21,7 +15,7 @@ function landscape(scene, tiles, scale) {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true))
     geometry.setIndex(new THREE.BufferAttribute(indices, 1))
-    const mesh = sheet(geometry, { drawRanges: [], castRanges: [] })
+    const mesh = surface(geometry, { drawRanges: [], castRanges: [] })
     mesh.position.fromArray(origin)
     mesh.scale.fromArray(scale)
     mesh.updateMatrix()
@@ -55,7 +49,7 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
   // Render the walker's silhouette only to the sun's depth buffer. The
   // full-color portrait stays sharp in the DOM even at lower 3D resolution.
   const mask = new Image()
-  const silhouette = sheet(new THREE.PlaneGeometry(1, 1).translate(0, .447, 0),
+  const silhouette = surface(new THREE.PlaneGeometry(1, 1).translate(0, .447, 0),
     { image: mask, hidden: true, alphaTest: .47 })
   // A cached mask can already have been drawn before its load event.
   mask.onload = () => { if (!silhouette.visible) repaint() }

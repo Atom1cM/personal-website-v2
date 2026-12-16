@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { surface } from '../railway-geometry.js'
 import { TAU } from '../route.js'
 
 // Centres and radii of the actual feet, in each model's local XZ plane.
@@ -38,13 +39,6 @@ const feet = {
   gull: [[0, 0, .292, .189]]
 }
 
-function surface(geometry, style) {
-  const object = new THREE.Object3D()
-  object.style = { cast: false, ...style }
-  object.geometry = geometry
-  return object
-}
-
 function contactShape(patches) {
   const points = [], ink = [], triangles = []
   const count = 16
@@ -69,14 +63,14 @@ function contactShape(patches) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
   geometry.setAttribute('color', new THREE.Uint8BufferAttribute(ink, 4, true))
   geometry.setIndex(triangles)
-  return surface(geometry, { color: new THREE.Color('#302538'), opacity: .51 })
+  return surface(geometry, { cast: false, color: new THREE.Color('#302538'), opacity: .51 })
 }
 
 // A fan of sandstone slabs runs from the last step to the near edge of the
 // trail. The camera turns here, so the paving needs to follow the grade.
 function entrance() {
   const floor = new THREE.PlaneGeometry(1, 1, 3, 10).rotateX(-Math.PI / 2)
-  const path = surface(floor, { color: new THREE.Color('#ffda9b') })
+  const path = surface(floor, { cast: false, color: new THREE.Color('#ffda9b') })
   path.follow = (ground, size, forward) => {
     const { position, uv } = floor.attributes
     for (let i = 0; i < position.count; i++) {
@@ -161,7 +155,7 @@ function millrace() {
   geometry.setIndex(indices)
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
   geometry.setAttribute('color', new THREE.Uint8BufferAttribute(pigment, 3, true))
-  const water = surface(geometry)
+  const water = surface(geometry, { cast: false })
   water.scale.set(1.25, 1, 1.25)
   water.follow = ground => {
     const points = geometry.attributes.position

@@ -1,6 +1,31 @@
-import { Vector3 } from 'three'
-import { metalwork } from '../railway-geometry.js'
+import { Group, Vector3 } from 'three'
+import { metalwork, surface } from '../railway-geometry.js'
 import { TAU } from '../route.js'
+
+export const shift = ([x, y, z], u, v, w) => [x + u, y + v, z + w]
+export const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
+
+// Repeated trees and reeds share buffers, but each placement gets its own transform and style.
+export function staticModels(builders, cast = true, repeated) {
+  let shared
+  return name => {
+    if (shared && name === repeated) return surface(shared, { cast })
+    const g = craft()
+    builders[name](g)
+    const model = g.mesh(cast)
+    if (name === repeated) shared = model.geometry
+    return model
+  }
+}
+
+// Start in the same pose that reduced motion restores.
+export function animated(root, animate) {
+  root.userData.animate = animate
+  animate(0)
+  return root
+}
+
+export const group = (...parts) => new Group().add(...parts)
 
 // Build in the same linear, vertex-painted palette as the railway. Everything
 // here runs once when a model is made, never during an animation frame.

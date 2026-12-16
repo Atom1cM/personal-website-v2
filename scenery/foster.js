@@ -1,4 +1,4 @@
-import { craft } from './craft.js'
+import { staticModels } from './craft.js'
 
 const brick = 0xc56240, terra = 0xac482e, sienna = 0x853b2d, shade = 0x572d29
 const stone = 0xeab976, cream = 0xffda94, ochre = 0xb87d4f
@@ -811,11 +811,4 @@ function quad(g) {
   }
 }
 
-export function create(name) {
-  const g = craft()
-  if (name === 'school') school(g)
-  else if (name === 'campus') campus(g)
-  else if (name === 'quad') quad(g)
-  else throw new Error('Unknown Foster landmark ' + name)
-  return g.mesh()
-}
+export const create = staticModels({ school, campus, quad })

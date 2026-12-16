@@ -1,5 +1,5 @@
 import { TAU } from '../route.js'
-import { craft } from './craft.js'
+import { between, craft } from './craft.js'
 
 // Build the curves in the original 464-wide frame, with depth toward the eye.
 // The parent places the bough at the screen edge and mirrors the fir.
@@ -7,10 +7,6 @@ const frameWidth = 464
 const wood = [0x321d24, 0x542c26, 0x80422b, 0xa35c35, 0xd59450]
 const night = [0x101329, 0x262036, 0x4e3244, 0x885652, 0xd79967]
 const { sin, cos, hypot } = Math
-
-function between(a, b, t) {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
 
 // Sweep one continuous, tapered tube. Each station is [x, y, z, radius].
 // The long bark facets turn from a narrow sunlit rim to a dark underside.

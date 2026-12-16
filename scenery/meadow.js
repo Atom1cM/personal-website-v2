@@ -1,8 +1,7 @@
 import { TAU } from '../route.js'
-import { craft } from './craft.js'
+import { between, staticModels } from './craft.js'
 
 const { cos, sin } = Math
-const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
 
 // The original cuts all span 464 units. Draw in that frame (including the
 // clear margins) and turn it upright once, as each point enters the mesh.
@@ -645,12 +644,10 @@ function daisies(g) {
   bloom(g, [374, 154, 18], 39, .66, .27, 17, violet)
 }
 
-export function create(name) {
-  const g = craft()
-  if (name === 'fern') fern(drawing(g, 336))
-  if (name === 'paintbrush') paintbrush(drawing(g, 320))
-  if (name === 'lupines') lupines(drawing(g, 355))
-  if (name === 'poppies') poppies(drawing(g, 344))
-  if (name === 'daisies') daisies(drawing(g, 348, 333))
-  return g.mesh(false)
-}
+export const create = staticModels({
+  fern: g => fern(drawing(g, 336)),
+  paintbrush: g => paintbrush(drawing(g, 320)),
+  lupines: g => lupines(drawing(g, 355)),
+  poppies: g => poppies(drawing(g, 344)),
+  daisies: g => daisies(drawing(g, 348, 333))
+}, false)

@@ -22,7 +22,12 @@ const plants = [
 ]
 
 function layer() {
-  return { scene: new Group(), camera: new PerspectiveCamera(), opacity: 0 }
+  const scene = new Group()
+  function attach(item, model) {
+    model.visible = false
+    scene.add(model)
+  }
+  return { scene, attach, camera: new PerspectiveCamera(), opacity: 0 }
 }
 
 export function createFraming(repaint) {
@@ -44,22 +49,14 @@ export function createFraming(repaint) {
   })
   let width, height, narrow, focus
 
-  function plant(item, model) {
-    model.visible = false
-    foreground.scene.add(model)
-  }
-  function build(item, model) {
-    model.visible = false
-    distant.scene.add(model)
-  }
   function prepare(position) {
     for (const item of foliage) {
       const close = Math.abs(position - item.stop) <= .44 && (!item.upper || canopy.matches)
-      requestModel(item, close, plant, repaint)
+      requestModel(item, close, foreground.attach, repaint)
     }
     for (const item of cities) {
       const close = item.name === 'seattle' ? Math.abs(position - 1) < .85 : position > 6
-      requestModel(item, close, build, repaint)
+      requestModel(item, close, distant.attach, repaint)
     }
   }
 

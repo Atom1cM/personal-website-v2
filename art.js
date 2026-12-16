@@ -50,25 +50,19 @@ export const sources = {
   ascent: new URL('./assets/web/ascent.webp', import.meta.url).href
 }
 
-let railway
-
-// A dropped request should not erase a landmark for the entire visit.
-// Share the retry with anyone who arrives while the request is in flight.
-function retryOnce(load) {
-  return load().catch(async () => {
+// Share an in-flight import across stops. Retry once, then let the next visit try again.
+function lazy(load) {
+  let request
+  return () => request ??= load().catch(async () => {
     await new Promise(resolve => setTimeout(resolve, 350))
     return load()
-  })
-}
-
-// Reuse the resolved promise on direct TD visits. A second import() can
-// otherwise defer construction of the bridge past the first paint.
-export function loadRailway() {
-  return railway ??= retryOnce(() => import('./railway-model.js')).catch(error => {
-    railway = undefined
+  }).catch(error => {
+    request = undefined
     throw error
   })
 }
+
+export const loadRailway = lazy(() => import('./railway-model.js'))
 
 // Keep the Three.js builders outside the reading page. Each chapter and
 // family of plants shares one import, including during a quick return.
@@ -93,17 +87,11 @@ for (const [names, load] of [
   ['fern paintbrush lupines poppies daisies', () => import('./scenery/meadow.js')],
   ['sedges lilies mushrooms', () => import('./scenery/wetlands.js')]
 ]) {
-  const group = { load }
-  for (const name of names.split(' ')) collections.set(name, group)
+  const get = lazy(load)
+  for (const name of names.split(' ')) collections.set(name, get)
 }
 
-export function loadScenery(name) {
-  const group = collections.get(name)
-  return group.request ??= retryOnce(group.load).catch(error => {
-    group.request = undefined
-    throw error
-  })
-}
+export const loadScenery = name => collections.get(name)()
 
 // A model can be preloaded from both neighbouring stops. Give failed
 // downloads another chance when we enter the chapter itself. A late
@@ -115,8 +103,7 @@ export function requestModel(item, nearby, attach, repaint, focused = nearby) {
   item.focused = focused
   if (!nearby || item.requested || item.failed) return
   item.requested = true
-  loadScenery(item.name).then(module => {
-    const create = module.create || module.createGate || module.createBay
+  loadScenery(item.name).then(({ create }) => {
     const model = create(item.name)
     model.name = item.name
     attach(item, model)

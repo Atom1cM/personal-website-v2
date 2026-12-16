@@ -1,4 +1,4 @@
-import { metalwork } from './railway-geometry.js'
+import { metalwork, surface } from './railway-geometry.js'
 
 const depth = .68
 const spring = -1.62
@@ -100,9 +100,7 @@ export function viaduct() {
   const arches = [span(middle, true), tunnel(-1), tunnel(1)]
   const bridge = span(bay)
   for (const i of [-2, -1, 1, 2]) {
-    const pier = bridge.clone()
-    pier.geometry = bridge.geometry
-    pier.style = { ...bridge.style }
+    const pier = surface(bridge.geometry, { ...bridge.style })
     pier.position.x = Math.sign(i) * (middle - bay) / 2 + bay * i
     arches.push(pier)
   }

@@ -194,7 +194,7 @@ function cable(g, side, { a, b, bays, lights, low, lowAt }) {
   }
 }
 
-export function createGate() {
+export function create() {
   const g = craft()
   roadway(g)
   for (const x of [0, span]) tower(g, x)

@@ -1,6 +1,14 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Object3D, Uint8BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute } from 'three'
 import { TAU } from './route.js'
 
+// The custom painter uses geometry and style directly, without a Three.js material.
+export function surface(geometry, style) {
+  const part = new Object3D()
+  part.geometry = geometry
+  part.style = style
+  return part
+}
+
 // Bake the folded faces, edge highlights and shaded undersides into vertex
 // colours, using the same linear RGB bytes as the surrounding landscape.
 const inks = new Map()
@@ -113,7 +121,6 @@ export function metalwork() {
     }
   }
   function mesh(cast = true) {
-    const part = new Object3D()
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(xyz.subarray(0, offset), 3))
     geometry.setAttribute('color', new Uint8BufferAttribute(rgb.subarray(0, offset), 3, true))
@@ -121,9 +128,7 @@ export function metalwork() {
     const Index = count && index[count - 1] >= 65535 ? Uint32BufferAttribute : Uint16BufferAttribute
     geometry.setIndex(new Index(index.subarray(0, count), 1))
     geometry.computeBoundingBox()
-    part.geometry = geometry
-    part.style = { cast }
-    return part
+    return surface(geometry, { cast })
   }
   return { face, panel, box, bar, turn, mesh }
 }

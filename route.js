@@ -12,6 +12,14 @@ export function smooth(value, start, finish) {
 export const lerp = (from, to, part) => (1 - part) * from + part * to
 export const TAU = Math.PI * 2
 
+// The terrain and independently loaded scenery must repeat the same sequences.
+export function seeded(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+
 // Chapters are equally spaced for scrolling. The terrain is continuous,
 // with a stop on the first bend and an uninterrupted walk from TD to the lake.
 export const texas = .5

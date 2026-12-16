@@ -1,5 +1,4 @@
-import { Group } from 'three'
-import { craft } from './craft.js'
+import { animated, craft, group } from './craft.js'
 
 const tau = Math.PI * 2
 const clay = 0xd84f2e, persimmon = 0xf27841, oxblood = 0x852e25
@@ -291,18 +290,15 @@ export function create(name) {
   glaze(g)
   handle(g)
   rosetta(g)
-  const root = new Group()
   const left = steam(.43, .055), right = steam(.325, .044)
-  root.add(g.mesh(), left, right)
+  const root = group(g.mesh(), left, right)
   left.position.fromArray(cup(-.2, .853, -.215))
   right.position.fromArray(cup(.14, .853, -.145))
   for (const curl of [left, right]) curl.scale.setScalar(unit)
-  root.userData.animate = seconds => {
+  return animated(root, seconds => {
     left.rotation.z = .087 * Math.sin(1.63 * seconds)
     left.scale.y = unit * (1.43 + .1 * Math.sin(1.31 * seconds))
     right.rotation.z = .103 * Math.sin(1.45 * seconds + 1.2)
     right.scale.y = unit * (1.39 + .11 * Math.sin(1.68 * seconds + 2.1))
-  }
-  root.userData.animate(0)
-  return root
+  })
 }

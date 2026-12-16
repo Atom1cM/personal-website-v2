@@ -1,9 +1,8 @@
 import { Vector3 } from 'three'
 import { TAU, lerp } from '../route.js'
-import { craft } from './craft.js'
+import { shift, staticModels } from './craft.js'
 
 const { sin, cos } = Math
-const shift = ([x, y, z], u, v, w) => [x + u, y + v, z + w]
 const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t))
 
 // Chipped limestone, gold seed heads and Texas bluebonnets at the feet of
@@ -532,9 +531,4 @@ function liveoak(g) {
   bluebonnet(g, .154, .098, .093, .028)
 }
 
-export function create(name) {
-  const g = craft()
-  const makers = { liveoak, lonestar }
-  makers[name](g)
-  return g.mesh()
-}
+export const create = staticModels({ liveoak, lonestar })

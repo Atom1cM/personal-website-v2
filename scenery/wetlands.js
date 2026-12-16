@@ -1,6 +1,5 @@
-import { Object3D } from 'three'
 import { lerp, TAU } from '../route.js'
-import { craft } from './craft.js'
+import { between, staticModels } from './craft.js'
 
 // Draw the folds in the original crop's coordinates. All three axes use
 // the same scale, with positive depth bringing a layer towards the viewer.
@@ -12,8 +11,6 @@ function sheet(g, width, height) {
     oval: (ink, p, radii, ...rest) => g.oval(ink, point(p), radii.map(r => r / width), ...rest)
   }
 }
-
-const between = (a, b, t) => a.map((v, i) => lerp(v, b[i], t))
 
 // Follow a cubic spine with a twisted keel. A narrow turned-up edge
 // catches the light, even on the leaves curling away from the sun.
@@ -456,22 +453,8 @@ function mushrooms(g) {
   mossyLog(g)
 }
 
-let sedgeGeometry
-export function create(name) {
-  if (name === 'sedges' && sedgeGeometry) {
-    const patch = new Object3D()
-    patch.geometry = sedgeGeometry
-    patch.style = { cast: false }
-    return patch
-  }
-  const g = craft()
-  const [build, width, height] = {
-    sedges: [sedges, 464, 412],
-    lilies: [lilies, 360, 198],
-    mushrooms: [mushrooms, 464, 340]
-  }[name]
-  build(sheet(g, width, height))
-  const model = g.mesh(false)
-  if (name === 'sedges') sedgeGeometry = model.geometry
-  return model
-}
+export const create = staticModels({
+  sedges: g => sedges(sheet(g, 464, 412)),
+  lilies: g => lilies(sheet(g, 360, 198)),
+  mushrooms: g => mushrooms(sheet(g, 464, 340))
+}, false, 'sedges')

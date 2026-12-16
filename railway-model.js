@@ -1,15 +1,8 @@
-import { Box3, Group, Object3D, Vector3 } from 'three'
+import { Box3, Group, Vector3 } from 'three'
 import { length, lerp, path, smooth, TAU, trailScale } from './route.js'
-import { metalwork } from './railway-geometry.js'
+import { metalwork, surface } from './railway-geometry.js'
 import { east, recess, viaduct, west } from './railway-bridge.js'
 import { coach, coachLength, locomotive } from './railway-train.js'
-
-function copy(part) {
-  const item = new Object3D()
-  item.geometry = part.geometry
-  item.style = part.style
-  return item
-}
 
 function steam() {
   const { face, mesh } = metalwork()
@@ -56,7 +49,7 @@ export function buildRailway(scene, crossing, castsShadow) {
   })
   const engine = locomotive()
   const vapour = steam()
-  const clouds = Array.from({ length: 8 }, () => copy(vapour))
+  const clouds = Array.from({ length: 8 }, () => surface(vapour.geometry, vapour.style))
   engine.unit.add(...clouds)
   train.add(engine.unit, engine.tender)
   const cars = Array.from({ length: 4 }, (_, i) => coach(i, i === 3))

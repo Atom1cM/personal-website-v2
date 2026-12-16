@@ -1,6 +1,5 @@
-import { Group } from 'three'
 import { TAU } from '../route.js'
-import { craft } from './craft.js'
+import { animated, craft, group } from './craft.js'
 
 const { sin, cos } = Math
 const mast = -.078, axle = .787, nose = .119
@@ -348,7 +347,7 @@ function prairie(g) {
 
 export function create(name) {
   if (name !== 'windmill') return
-  const root = new Group(), frame = craft(), fan = wheel()
+  const frame = craft(), fan = wheel()
   lattice(frame)
   platform(frame)
   gearbox(frame)
@@ -356,10 +355,7 @@ export function create(name) {
   pump(frame)
   stockTank(frame)
   prairie(frame)
-  root.add(frame.mesh(), fan)
-  root.userData.animate = seconds => {
+  return animated(group(frame.mesh(), fan), seconds => {
     fan.rotation.z = .12 - seconds * TAU / 18
-  }
-  root.userData.animate(0)
-  return root
+  })
 }
