@@ -1,37 +1,34 @@
 import { lerp, seeded } from '../route.js'
-import { Color, SRGBColorSpace } from 'three'
-import { animated, craft, group } from './craft.js'
+import { SRGBToLinear } from 'three/src/math/ColorManagement.js'
+import { adjacent, animated, board, circle, craft, endPanel, group, sides, strip } from './craft.js'
 
 // The harbour has its own night palette. Light comes from the crescent on
 // the left, with little pools of warm light reflected from the city and Gate.
 const brass = 0xf5af51, honey = 0xffd77f, cream = 0xffedb7
 const panes = [brass, 0xe9a157, honey, 0xffcb78, cream, 0x98c9d8]
-const sides = [-1, 1]
 
 function pacific() {
   const g = craft()
   const xs = [-35, -14, -8, -5, -3, -2, -1.5, -1, -.7, -.4, -.15, .1, .4, .8, 1.2, 1.7, 2.4, 3.5, 5, 7, 10, 16, 35]
   const zs = [-10, -9, -7, -5, -3, -1.5, -.5, 0, .4, .8, 1.2, 1.6, 2, 2.6, 3.2, 3.9]
-  for (let j = 1; j < zs.length; j++) for (let i = 1; i < xs.length; i++) {
-    const a = xs[i - 1], b = xs[i], c = zs[j - 1], d = zs[j]
-    g.face(0x102945, [[a, 0, c], [b, 0, c], [b, 0, d], [a, 0, d]])
-  }
+  adjacent(zs, (c, d) => {
+    adjacent(xs, (a, b) => g.face(0x102945, board(a, b, 0, 0, c, d)))
+  })
 
   // Bake a continuous wash across the folds, from a violet horizon through
   // the moon's turquoise path to deep ink at the foot of the bluff.
   const water = g.mesh(false)
   const { position, color } = water.geometry.attributes
-  const tint = new Color()
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), z = position.getZ(i)
     const east = .5 + .5 * Math.tanh((x - 1.7) / 1.2)
     const channel = (.5 + .5 * Math.tanh(1.1 - z)) * Math.exp(-((z + 1.25) ** 2) / 46) * (1 - .59 * east)
     const horizon = Math.exp(-((z + 10) ** 2) / 5)
     const moon = Math.exp(-(((x + .32 - z * .33) / (1.08 - .12 * z)) ** 2 + ((z + .45) / 1.7) ** 2))
-    tint.setRGB((10 + 21 * east + 29 * horizon + 8 * channel + 26 * moon) / 255,
-      (35 + 13 * east + 32 * horizon + 46 * channel + 40 * moon) / 255,
-      (64 + 24 * east + 42 * horizon + 42 * channel + 32 * moon) / 255, SRGBColorSpace)
-    color.setXYZ(i, tint.r, tint.g, tint.b)
+    color.setXYZ(i,
+      SRGBToLinear((10 + 21 * east + 29 * horizon + 8 * channel + 26 * moon) / 255),
+      SRGBToLinear((35 + 13 * east + 32 * horizon + 46 * channel + 40 * moon) / 255),
+      SRGBToLinear((64 + 24 * east + 42 * horizon + 42 * channel + 32 * moon) / 255))
   }
   return water
 }
@@ -186,30 +183,28 @@ function salesforce(g) {
   const point = (i, y, r) => [x + r * Math.sin(i * Math.PI / 6), y, z + r * Math.cos(i * Math.PI / 6)]
   const profile = [[0, .211], [.6, .209], [1.1, .194], [1.31, .167], [1.41, .133], [1.463, .085], [1.479, .052]]
   const blues = [0x172748, 0x304565, 0x537895, 0x395a7c, 0x25416b, 0x1c2a52, 0x203555, 0x192744]
-  for (let j = 1; j < profile.length; j++) {
-    const [y, r] = profile[j - 1], [h, top] = profile[j]
+  adjacent(profile, ([y, r], [h, top], j) => {
     for (let i = -6; i < 6; i++) {
-      const strip = (a, ra, b, rb) => [point(i, a, ra), point(i + 1, a, ra), point(i + 1, b, rb), point(i, b, rb)]
-      g.face(blues[i + 4] || 0x1a2849, strip(y, r, h, top), .54 + y * .5, .54 + h * .5)
+      const panel = (a, ra, b, rb) => [point(i, a, ra), point(i + 1, a, ra), point(i + 1, b, rb), point(i, b, rb)]
+      g.face(blues[i + 4] || 0x1a2849, panel(y, r, h, top), .54 + y * .5, .54 + h * .5)
       if (i < -3 || i > 2) continue
       const radius = v => r + (top - r) * (v - y) / (h - y) + .002
       for (let f = y + .04; f < h; f += .07) {
         const lit = i >= -2 && i < 2 && (Math.floor(f * 14) + i * 3) % 7 === 0
         const low = f - (lit || j >= 5 ? .024 : .008)
         const paint = j >= 5 ? 0x98c4d6 : lit ? honey : 0x1b3250
-        g.face(paint, strip(low, radius(low), f, radius(f)), .76, 1.14)
+        g.face(paint, panel(low, radius(low), f, radius(f)), .76, 1.14)
       }
     }
-  }
-  g.face(0x98c6de, Array.from({ length: 12 }, (_, i) => point(i, 1.479, .052)))
+  })
+  g.face(0x98c6de, circle(12, (_, i) => point(i, 1.479, .052)))
 }
 
 // 181 Fremont's angled crown and diagonal silver braces.
 function fremont(g) {
   const x = 5.26, z = -7.89
-  const a = [x - .167, 1.13, z], b = [x + .035, 1.275, z + .122]
-  const c = [x + .163, 1.124, z], d = [x, 1.19, z - .145]
-  const outline = [a, b, c, d]
+  const outline = [[x - .167, 1.13, z], [x + .035, 1.275, z + .122], [x + .163, 1.124, z], [x, 1.19, z - .145]]
+  const [a, b, c, d] = outline
   for (let i = 0; i < outline.length; i++) {
     const p = outline[i], q = outline[(i + 1) % 4]
     g.face([0x3c6083, 0x1e2d54, 0x182440, 0x2c4563][i],
@@ -218,12 +213,13 @@ function fremont(g) {
   }
   g.face(0x5a7495, [d, a, b])
   g.face(0x314869, [b, c, d])
+  const brace = ([u, , v], y) => [u, y, v + .005]
   for (let i = 0; i < 4; i++) {
     const y = .115 + i * .25
-    const p = [a[0], y, a[2] + .005], q = [b[0], y + .12, b[2] + .005]
+    const p = brace(a, y), q = brace(b, y + .12)
     g.beam(0x698da8, p, q, .012)
-    g.beam(0x557a9e, q, [a[0], y + .25, a[2] + .005], .01)
-    g.beam(0x436289, q, [c[0], y, c[2] + .005], .012)
+    g.beam(0x557a9e, q, brace(a, y + .25), .01)
+    g.beam(0x436289, q, brace(c, y), .012)
     g.beam(i % 2 ? honey : 0x8fc4d6, [a[0] + .045, y + .114, z + .035], [a[0] + .121, y + .114, z + .081], .021)
   }
   g.rod(0x8eb9cc, b, [b[0], 1.371, b[2]], .01, .003, 6)
@@ -352,9 +348,8 @@ function ferry() {
     const frame = sides.map(s => levels.map(([y, scale], l) => [x * scale, y + rise * l / 4, w * s * scale]))
     for (let l = 1; l < levels.length; l++) {
       const ink = levels[l][2]
-      const plank = (a, b) => [a[l - 1], b[l - 1], b[l], a[l]]
-      if (!last || bow) g.face(ink, plank(...frame), .58, 1.05)
-      if (last) frame.forEach((edge, j) => g.face(ink, plank(last[j], edge), .61, bow ? 1.58 : 1.15))
+      if (!last || bow) g.face(ink, strip(...frame, l - 1), .58, 1.05)
+      if (last) frame.forEach((edge, j) => g.face(ink, strip(last[j], edge, l - 1), .61, bow ? 1.58 : 1.15))
     }
     if (last) g.face(0x84b4cd, [last[0][4], frame[0][4], frame[1][4], last[1][4]])
     last = frame
@@ -369,8 +364,8 @@ function ferry() {
         g.panel(i % 3 ? cream : brass, u, u + pitch * .69, y + .0035, h - .003, z + .0015 * s, .73, 1.34)
       }
     }
-    g.face(0x83afcb, [[a, y, -w], [a, y, w], [a + .004, h, w], [a + .004, h, -w]])
-    g.face(0xc8e0df, [[b, y, -w], [b, y, w], [b - .016, h, w], [b - .016, h, -w]], .64, 1.18)
+    g.face(0x83afcb, endPanel(-w, w, y, h, a, a + .004))
+    g.face(0xc8e0df, endPanel(-w, w, y, h, b, b - .016), .64, 1.18)
     g.box(0xf8ebc9, a - .002, b - .01, h - .001, h + .003, -w - .003, w + .003)
   }
   cabin(-.074, .077, .022, .041, .025, 7)

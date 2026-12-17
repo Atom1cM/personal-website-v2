@@ -1,29 +1,29 @@
-import { seeded, TAU } from '../route.js'
-import { between, circle, shift, staticModels } from './craft.js'
+import { seeded } from '../route.js'
+import { between, circle, facet, shift, sides, staticModels, TAU } from './craft.js'
 
 const { cos, sin } = Math
 
 // Sweep the same bark ridges around each bend in a limb. Each knot in the
 // spine specifies x, y, z and radius. Smaller forks tuck into the parent.
-function limb(g, spine, sides = 5) {
+function limb(g, spine, count = 5) {
   let last
   for (let j = 0; j < spine.length; j++) {
     const p = spine[j], a = spine[j - 1] || p, b = spine[j + 1] || p
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]
     const span = Math.hypot(dx, dy), length = Math.hypot(span, dz)
-    const ring = circle(sides, (angle, i) => {
+    const ring = circle(count, (angle, i) => {
       const turn = angle + .13 * sin(j * 1.6)
       const r = p[3] * (1 + .09 * cos(i * 7.8 + j))
       const u = r * cos(turn), v = r * sin(turn)
       return shift(p, (dy * u - dx * v * dz / length) / span,
         (-dx * u - dy * v * dz / length) / span, v * span / length)
     })
-    if (last) for (let i = 0; i < sides; i++) {
-      const k = (i + 1) % sides
-      const tone = .91 + .37 * sin(TAU * (i + .5) / sides + .68)
+    if (last) for (let i = 0; i < count; i++) {
+      const k = (i + 1) % count
+      const tone = .91 + .37 * sin(TAU * (i + .5) / count + .68)
       const bark = i === 0 ? 0xb66c3d : i === 1 ? 0x864432 : i % 2 ? 0x633342 : 0x713637
-      g.face(bark, [last[i], last[k], ring[k], ring[i]], .76 * tone, tone)
-      if (sides >= 7 && (i + j) % 3 !== 1) {
+      g.face(bark, facet(last, ring, i, k), .76 * tone, tone)
+      if (count >= 7 && (i + j) % 3 !== 1) {
         const ridge = between(last[i], ring[i], .48)
         const splinter = between(ridge, between(last[k], ring[k], .48), .27)
         const middle = between(a.slice(0, 3), p, .48)
@@ -62,7 +62,7 @@ function flower(g, p, r, ink, yaw, pitch) {
     const a = i * TAU / 5 + yaw
     const petal = (v, u, h) => point(v * cos(a) - u * sin(a), v * sin(a) + u * cos(a), h)
     const fold = petal(.91, 0, .28)
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       g.face(ink, [p, petal(.52, side * .36, .23), petal(.97, side * .2, .39), fold],
         side === 1 ? .77 : .99, 1.32)
     }
@@ -78,7 +78,7 @@ function autumnLeaf(g, ink, base, tip, width, roll) {
   const ridge = shift(between(base, tip, .51), 0, 0, .29 * width)
   const edge = (t, amount) => shift(between(base, tip, t), amount * cos(tilt) * cos(roll),
     -amount * sin(tilt) * cos(roll), amount * sin(roll))
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const r = width * side
     g.face(ink, [ridge, base, edge(.31, .74 * r), edge(.72, r), tip],
       side > 0 ? .49 : .72, side > 0 ? 1.05 : 1.54)
@@ -95,7 +95,7 @@ function bush(g, random, x, z, height, inks, bloom) {
     else g.leaf(ink, base, tip, .37 * height, a + .37, height * .07)
   }
   if (!bloom) return
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const p = [x + side * .31 * height, (.92 + side * .17) * height, z + .22 * height]
     g.rod(0x5d773d, base, p, .038 * height, .022 * height, 4)
     flower(g, p, height * .26, bloom, .3 * side, .53)
@@ -109,57 +109,68 @@ function stone(g, x, z, w, h, d) {
     h * (y + .17 * tilt * u - .1 * v), z + (r * v - .22 * tilt * u) * d])
   const foot = rim(1, -.24), middle = rim(.93, .49), top = rim(.67, 1)
   for (let i = 0; i < outline.length; i++) {
-    const k = (i + 1) % outline.length
-    g.face(i % 2 ? 0x706058 : 0x796e62, [foot[i], foot[k], middle[k], middle[i]], .48, .96)
-    g.face(i % 2 ? 0xa79b85 : 0xcabb95, [middle[i], middle[k], top[k], top[i]], .71, 1.1)
+    g.face(i % 2 ? 0x706058 : 0x796e62, facet(foot, middle, i), .48, .96)
+    g.face(i % 2 ? 0xa79b85 : 0xcabb95, facet(middle, top, i), .71, 1.1)
   }
   g.face(0xe3d6b0, top, 1.03, .79)
 }
 
 // The fork tips carry layers of scalloped foliage. Staggering the ridges,
 // flaring the skirts and tipping each bunch opens windows onto the twigs.
-function crown(g, random, paint, x, y, z, w, h, d, lean, pointed = false) {
+function crown(g, random, [paint, x, y, z, w, h, d, lean, accents = 1], maple = false) {
   const [shadow, shade, color, light] = paint
   const point = (a, r, v) => [x + w * r * cos(a), y + h * v + lean * r * cos(a), z + d * r * sin(a)]
   const crest = point(4.1, .15, 1.03), base = point(2.1, .1, -.98)
   const count = w > .11 ? 16 : w > .07 ? 12 : 8
   const edge = [], rim = [], shoulder = []
   for (let i = 0; i < count; i++) {
-    const a = TAU * (i + random() * .33) / count
-    const rise = random() * .42, r = 1.01 - .13 * (i % 2) - .09 * random()
-    shoulder.push(point(a + .14, r * .69, .65 + rise - .2 * (i % 2)))
-    edge.push(point(a, r, rise - .24 + .14 * (i % 2)))
-    rim.push(point(a - .1, r * .84, -.79 + .24 * (i % 2) + rise * .5))
+    const a = TAU * (i + random() * .33) / count, cut = i % 2
+    const rise = random() * .42, r = 1.01 - .13 * cut - .09 * random()
+    shoulder.push(point(a + .14, r * .69, .65 + rise - .2 * cut))
+    edge.push(point(a, r, rise - .24 + .14 * cut))
+    rim.push(point(a - .1, r * .84, -.79 + .24 * cut + rise * .5))
   }
   for (let i = 0; i < count; i++) {
     const k = (i + 1) % count, glow = .81 + random() * .31
     g.face(light, [shoulder[i], shoulder[k], crest], glow, 1.13)
-    g.face(color, [edge[i], edge[k], shoulder[k], shoulder[i]], glow * .84, glow * 1.32)
-    g.face(shade, [rim[i], rim[k], edge[k], edge[i]], glow * .71, glow * 1.32)
+    g.face(color, facet(edge, shoulder, i, k), glow * .84, glow * 1.32)
+    g.face(shade, facet(rim, edge, i, k), glow * .71, glow * 1.32)
     g.face(shadow, [rim[i], rim[k], base], glow, .69)
     if (i % 2) continue
 
     // The overhanging cuts follow the growing edge. They wrap right around
     // the bunch, so its contour breaks up from the side as well as the front.
     const a = TAU * i / count, s = sin(a), c = cos(a)
-    const spray = (p, r, u, v, t) => shift(p, r * w * (t * c - u * s),
-      r * h * v, r * d * (t * s + u * c))
     const fold = random() > .62 ? shoulder[i] : edge[i]
     const r = .73 + random() * .56, skew = .25 * sin(i * 1.1 + x * 27)
+    const spray = (u, v, t) => shift(fold, r * w * (t * c - u * s), r * h * v, r * d * (t * s + u * c))
     const paper = fold === edge[i] ? color : light
-    const notch = spray(fold, r, skew * .6, pointed ? .44 : .23, .105)
-    const chin = spray(fold, r, 0, -.14, .075)
-    for (const side of [-1, 1]) {
-      const outside = spray(fold, r, .27 * side + skew * .38, .045, -.012)
-      const tip = spray(fold, r, .14 * side + skew, .24 + random() * .12 - side * skew * .6, .056)
-      if (pointed) g.face(paper, [fold, outside, tip, notch], .76, side < 0 ? 1.36 : .96)
+    const notch = spray(skew * .6, maple ? .44 : .23, .105)
+    const chin = spray(0, -.14, .075)
+    for (const side of sides) {
+      const outside = spray(.27 * side + skew * .38, .045, -.012)
+      const tip = spray(.14 * side + skew, .24 + random() * .12 - side * skew * .6, .056)
+      if (maple) g.face(paper, [fold, outside, tip, notch], .76, side < 0 ? 1.36 : .96)
       else {
         g.face(paper, [fold, outside, tip], .88, 1.23)
         g.face(paper, [chin, outside, tip, notch], .77, 1.08)
       }
     }
   }
-  return edge
+  for (let i = 0; i < accents; i++) {
+    const t = random()
+    const turn = maple ? t * .44 + .5 * i : i === 0 ? .11 + t * .26 : .55 + t * .39
+    const p = edge[Math.floor(turn * count)], yaw = (.25 - turn) * TAU
+    if (maple) {
+      const r = Math.min(.053, .47 * w), tilt = .88 * sin(x * 53 + y * 47)
+      mapleLeaf(g, p, r, paint === honey ? 0xffde6b : 0xffa53d, tilt, yaw)
+      mapleLeaf(g, p, r * .66, paint === copper ? 0xfa6723 : 0xf68723, tilt + 1.3, yaw + .42)
+    } else {
+      const r = Math.min(.023, w * .32)
+      flower(g, p, r, 0xffefde, yaw, .32)
+      if (accents > 1) flower(g, shift(p, r, r * .83, 0), r * .73, 0xffd8c6, yaw - .42, .64)
+    }
+  }
 }
 
 const blush = [0xb84c6d, 0xe7778d, 0xffacb6, 0xffddd0]
@@ -198,7 +209,7 @@ function sakura(g, random = seeded(162)) {
   limb(g, [[-.04, .544, -.093, .006], [-.017, .532, .029, .002]], 4)
 
   // Back crown, sunlit ridge, then two lower sprays that frame the trunk.
-  for (const [ink, x, y, z, w, h, d, lean, clusters = 1] of [
+  for (const patch of [
     [rose, -.389, .629, -.14, .161, .071, .129, .023, 0], [rose, -.186, .635, -.204, .12, .088, .107, .015],
     [blush, -.592, .666, -.096, .079, .048, .077, -.003], [blush, -.491, .697, -.131, .147, .063, .109, .034, 2],
     [pearl, -.373, .741, -.114, .118, .061, .104, .028], [blush, -.287, .775, -.057, .095, .048, .092, .012],
@@ -214,18 +225,7 @@ function sakura(g, random = seeded(162)) {
     [blush, .074, .499, .084, .092, .066, .109, .025, 2], [blush, .178, .475, .042, .091, .057, .096, -.027],
     [rose, .015, .355, .163, .072, .049, .079, .023], [blush, .194, .37, .123, .067, .036, .073, -.013],
     [rose, -.477, .302, .051, .033, .025, .041, -.009], [rose, -.38, .332, .075, .036, .028, .04, -.004]
-  ]) {
-    const edge = crown(g, random, ink, x, y, z, w, h, d, lean)
-    for (let i = 0; i < clusters; i++) {
-      const turn = i === 0 ? .11 + random() * .26 : .55 + random() * .39
-      const p = edge[Math.floor(turn * edge.length)]
-      const yaw = (.25 - turn) * TAU
-      const radius = Math.min(.023, w * .32)
-      flower(g, p, radius, 0xffefde, yaw, .32)
-      if (clusters > 1) flower(g, shift(p, radius, radius * .83, 0),
-        radius * .73, 0xffd8c6, yaw - .42, .64)
-    }
-  }
+  ]) crown(g, random, patch)
 
   bush(g, random, -.316, .021, .047, sage, 0xffb7a9)
   bush(g, random, -.158, -.009, .038, sage, 0xffd6c5)
@@ -244,7 +244,7 @@ const mapleEdge = [[0, 1, .24], [.145, .712, .084], [.274, .79, .14], [.215, .42
 
 function mapleLeaf(g, p, r, ink, turn, yaw) {
   const point = sprig(p, r, yaw, .25)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     let last
     for (const [u, v, d] of mapleEdge) {
       const next = point(u * side * cos(turn) + v * sin(turn), v * cos(turn) - u * side * sin(turn), d)
@@ -280,7 +280,7 @@ function maplepass(g, random = seeded(162)) {
   limb(g, [[.213, .405, .077, .006], [.299, .482, -.045, .005], [.326, .664, -.076, .002]])
   limb(g, [[-.018, .382, .031, .01], [-.038, .476, .13, .008], [-.053, .605, .19, .002]])
 
-  for (const [ink, x, y, z, w, h, d, lean, accents = 1] of [
+  for (const patch of [
     [copper, -.291, .391, -.111, .131, .091, .122, -.031], [honey, -.327, .501, -.034, .112, .115, .108, .022, 2],
     [honey, -.263, .584, -.089, .117, .098, .112, .043], [honey, -.296, .434, .016, .124, .074, .087, -.004],
     [scarlet, -.144, .375, -.057, .111, .068, .098, .038], [copper, -.153, .417, .032, .071, .045, .075, .022],
@@ -296,18 +296,7 @@ function maplepass(g, random = seeded(162)) {
     [scarlet, -.182, .613, .115, .072, .061, .084, .031], [garnet, .031, .598, .143, .133, .084, .094, .014],
     [scarlet, -.034, .694, .126, .137, .091, .126, -.009, 2], [scarlet, -.049, .504, .172, .099, .071, .082, -.025],
     [copper, -.082, .543, .208, .067, .052, .059, .003]
-  ]) {
-    const edge = crown(g, random, ink, x, y, z, w, h, d, lean, true)
-    for (let i = 0; i < accents; i++) {
-      const turn = random() * .44 + .5 * i
-      const p = edge[Math.floor(turn * edge.length)]
-      const r = Math.min(.053, .47 * w)
-      const yaw = (.25 - turn) * TAU
-      const tilt = .88 * sin(x * 53 + y * 47)
-      mapleLeaf(g, p, r, ink === honey ? 0xffde6b : 0xffa53d, tilt, yaw)
-      mapleLeaf(g, p, r * .66, ink === copper ? 0xfa6723 : 0xf68723, tilt + 1.3, yaw + .42)
-    }
-  }
+  ]) crown(g, random, patch, true)
 
   // A few late leaves are still hanging from the exposed lower twigs.
   function twig(a, b, c, turn) {
@@ -346,7 +335,7 @@ function bough(g, random, p, a, reach, drop, width, bright) {
   const gold = bright ? 0xffcd3b : 0xeaaa23
   const amber = bright ? 0xd58020 : 0xb66a21
   const steps = reach > .141 ? 4 : 3
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     let rim = point(0, side * .09, -.1), ridge = point(0, 0, .42), low = point(0, 0, -.48)
     for (let i = 1; i <= steps; i++) {
       const t = i / steps, end = i === steps
@@ -451,11 +440,9 @@ function petal(g, point, path, side, paint, phase) {
     if (last) for (let i = 0; i < row.length - 1; i++) {
       const tone = (.72 + .42 * (i % 2)) * (i === 7 || i === 0 ? 1.31 : 1)
       const gradient = paint === indigo && j > 2 ? -.13 : .2
-      g.face(paint[j - 1], [last[i], last[i + 1], row[i + 1], row[i]],
-        tone * (1 - gradient), tone * (1 + gradient))
+      g.face(paint[j - 1], facet(last, row, i), tone * (1 - gradient), tone * (1 + gradient))
       if (j === 3 && i % 3 === 1) {
-        const ridge = between(last[i], last[i + 1], .18)
-        const glint = shift(ridge, 0, 0, .004)
+        const glint = shift(between(last[i], last[i + 1], .18), 0, 0, .004)
         g.face(paint[4], [last[i], glint, row[i]], .42, 1.03)
       }
     }
@@ -469,7 +456,7 @@ function beard(g, point, side, path) {
     const [x, y, z, w, a] = path[i]
     return point(side * (x + t * w * cos(a)), y + t * w * sin(a), z + w * .26 + depth)
   }
-  for (const s of [-1, 1]) {
+  for (const s of sides) {
     const a = vein(0, 0, .044), b = vein(1, .61 * s, .016), c = vein(2, .36 * s, .013)
     const d = vein(2, 0, .029), tip = vein(3, 0, .011)
     g.face(0xffefd0, [a, b, c, d], 1.14, .93)
@@ -489,7 +476,7 @@ function iris(g, p, r, yaw, pitch, tilt, paint, phase) {
   const point = (x, y, z) => place(x * cos(tilt) - y * sin(tilt), x * sin(tilt) + y * cos(tilt),
     z + .22 * x * sin(phase) + .029 * sin(3 * x))
   petal(g, point, standard, 1, paint, phase)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     petal(g, point, wing, side, paint, phase + side)
     petal(g, point, outerFall, side, indigo, phase * side)
     beard(g, point, side, outerFall)
@@ -515,7 +502,7 @@ function sword(g, base, tip, width, arch, roll, ink) {
     const row = [vein(-1, 0), vein(0, .35), vein(.76, .05), vein(1, 0)]
     if (last) for (let j = 0; j < 3; j++) {
       const tone = (j === 0 ? .74 : 1.09) * (.53 + .75 * t)
-      const cut = i === 5 ? [last[j], last[j + 1], tip] : [last[j], last[j + 1], row[j + 1], row[j]]
+      const cut = i === 5 ? [last[j], last[j + 1], tip] : facet(last, row, j)
       g.face(j === 2 ? 0xb7be59 : ink, cut, tone - .13, tone)
     }
     last = row
@@ -529,7 +516,7 @@ function irises(g, random = seeded(162)) {
     const bend = shift(between(foot, p, .56), .021, 0, -.038)
     g.rod(0x527338, foot, bend, .019, .014, 6)
     g.rod(0x7f993f, bend, p, .015, .012, 6)
-    for (const s of [-1, 1]) {
+    for (const s of sides) {
       const start = between(bend, p, .53)
       g.leaf(s > 0 ? 0x759842 : 0x527638, start, shift(p, s * .073, -.039, -.024), .072, s * .47, .014)
     }

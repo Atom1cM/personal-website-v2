@@ -1,5 +1,15 @@
-import { TAU } from '../route.js'
-import { circle, craft, revolve } from './craft.js'
+import { adjacent, between, board, circle, endPanel, facet, models, revolve, sides, strip, TAU } from './craft.js'
+
+const { cos, sin } = Math
+
+// Fold along the ribs, leaving the last edge open on flat sheets.
+function panels(rows, paint, closed = true) {
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const a = rows[i], b = rows[i + 1]
+    const count = closed ? a.length : a.length - 1
+    for (let j = 0; j < count; j++) paint(strip(a, b, j, (j + 1) % a.length), i, j)
+  }
+}
 
 function grass(g, x, z, size, side) {
   const blades = [
@@ -24,7 +34,7 @@ function poppy(g, x, z, side) {
   g.oval(0x768533, [x, .16, z], [.022, .014, .021], 7, 3)
   // Each petal flares out of the calyx, bending back over its neighbours.
   const cup = (angle, r, y) => {
-    const u = Math.cos(angle) * r, v = Math.sin(angle) * r
+    const u = cos(angle) * r, v = sin(angle) * r
     return [x + u + side * y * .23, .16 + y - v * .39, z + v + y * .29]
   }
   for (let i = 0; i < 5; i++) {
@@ -51,9 +61,9 @@ function stone(g, x, y, z, width, height, depth, tilt, phase, ink) {
   const n = 10
   const ring = (r, h, cut, shift) => circle(n, angle => {
     const a = angle + phase
-    const k = r * (1 + .073 * Math.sin(3 * a + phase) + .055 * Math.cos(5 * a + h))
-    const u = k * Math.cos(a), v = k * Math.sin(a)
-    const rise = h + cut * Math.sin(4 * a + phase + h) + tilt * u * h
+    const k = r * (1 + .073 * sin(3 * a + phase) + .055 * cos(5 * a + h))
+    const u = k * cos(a), v = k * sin(a)
+    const rise = h + cut * sin(4 * a + phase + h) + tilt * u * h
     return [x + width * (u + shift), y + height * rise, z + depth * v]
   })
   const rim = [ring(.76, 0, 0, .024), ring(1, .222, .082, 0),
@@ -62,36 +72,34 @@ function stone(g, x, y, z, width, height, depth, tilt, phase, ink) {
   g.face(0x3b4c58, rim[0])
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n
-    const a = TAU * (i + .5) / n + phase
-    const sun = .89 - .25 * Math.cos(a) + .07 * Math.sin(5 * a)
-    const edge = (row, color, dark, light) => {
-      const low = rim[row], high = rim[row + 1]
-      g.face(color, [low[i], low[j], high[j], high[i]], dark * sun, light * sun)
-    }
+    const a = TAU * (i + .5) / n + phase, facing = cos(a)
+    const sun = .89 - .25 * facing + .07 * sin(5 * a)
+    const edge = (row, color, dark, light) =>
+      g.face(color, facet(rim[row], rim[row + 1], i, j), dark * sun, light * sun)
     edge(0, 0x506774, .61, .92)
-    edge(1, Math.cos(a) > .8 ? 0xac9084 : ink, .71, 1.05)
-    edge(2, Math.cos(a) > .8 ? 0xe5bd8e : 0xc4c8bb, .94, 1.21)
-    g.face(0xdadbc7, [rim[3][i], rim[3][j], crown], .99 + .085 * Math.cos(3 * a), 1.13)
+    edge(1, facing > .8 ? 0xac9084 : ink, .71, 1.05)
+    edge(2, facing > .8 ? 0xe5bd8e : 0xc4c8bb, .94, 1.21)
+    g.face(0xdadbc7, [rim[3][i], rim[3][j], crown], .99 + .085 * cos(3 * a), 1.13)
     // A few slivers of quartz and fractured edges follow the two triangles
     // of the cut instead of floating on a front-facing decoration.
     if (width < .1 || i > 4) continue
-    const offset = [Math.cos(a) * .0015, 0, Math.sin(a) * .0015]
-    const flake = (u, v) => {
+    const offset = [facing * .0015, 0, sin(a) * .0015]
+    const flake = (ink, ...points) => g.face(ink, points.map(([u, v]) => {
       const corner = u > v ? rim[1][j] : rim[2][i]
       return rim[1][i].map((k, axis) => k * (1 - Math.max(u, v)) + corner[axis] * Math.abs(u - v)
         + rim[2][j][axis] * Math.min(u, v) + offset[axis])
-    }
+    }))
     const small = width < .17, middle = phase < 0
     if ((i === 1 && !small) || (i === 3 && !middle)) {
       const v = i === 1 ? .68 : small ? .389 : .514
-      g.face(0xb8c7c4, [flake(.078, v), flake(.39, v - .08), flake(.36, v - .145)])
-      g.face(0xabb6b5, [flake(.39, v - .08), flake(.36, v - .145), flake(.84, v - .055)])
+      flake(0xb8c7c4, [.078, v], [.39, v - .08], [.36, v - .145])
+      flake(0xabb6b5, [.39, v - .08], [.36, v - .145], [.84, v - .055])
     } else if (i === (small ? 1 : middle ? 3 : 2)) {
-      g.face(0x4f5f70, [flake(.49, 1), flake(.58, 1), flake(.688, .703)])
-      g.face(0x536775, [flake(.613, .74), flake(.69, .69), flake(.515, .321)])
+      flake(0x4f5f70, [.49, 1], [.58, 1], [.688, .703])
+      flake(0x536775, [.613, .74], [.69, .69], [.515, .321])
     } else if (i === 0 && !middle && !small) {
-      g.face(0xd9bd6f, [flake(.65, .74), flake(.717, .573), flake(.838, .679), flake(.789, .799)])
-      g.face(0xf0d68b, [flake(.778, .496), flake(.96, .517), flake(.831, .615)])
+      flake(0xd9bd6f, [.65, .74], [.717, .573], [.838, .679], [.789, .799])
+      flake(0xf0d68b, [.778, .496], [.96, .517], [.831, .615])
     }
   }
 }
@@ -122,13 +130,10 @@ function pennant(g) {
   const red = [0x952618, gold, 0xc72215, 0xe82a1b, 0xff3819, 0xff4523,
     0xff5426, 0xe33118, 0x7d1616, 0x941d14, 0xa61a18, 0xb71a11, 0xcb2313]
   const shade = [.76, .49, .92, .86, 1.13]
-  for (let i = 0; i + 1 < ribs.length; i++) {
-    const r = ribs[i], s = ribs[i + 1]
-    for (let j = 0; j < 5; j++) {
-      const ink = j === 4 && i !== 1 ? 0xff9753 : red[i]
-      g.face(ink, [r[j], s[j], s[j + 1], r[j + 1]], shade[j], shade[j] * 1.2)
-    }
-  }
+  panels(ribs, (points, i, j) => {
+    const ink = j === 4 && i !== 1 ? 0xff9753 : red[i]
+    g.face(ink, points, shade[j], shade[j] * 1.2)
+  }, false)
   const tail = ribs.at(-1)
   const notch = [-.249, .739, -.127]
   const upper = [-.368, .874, -.073], lower = [-.357, .64, -.067]
@@ -162,33 +167,24 @@ function cairn(g) {
 // are measured from the perch, with the head leaning out over the toes.
 function plumage(g) {
   const sections = [
-    [.429, -.093, .037, .051, 0xaaa7a6],
-    [.447, -.17, .099, .089, 0xb5b4b1],
-    [.485, -.227, .177, .124, 0xd1d1d0],
-    [.539, -.276, .245, .144, 0xe5e5de],
-    [.607, -.294, .282, .15, 0xfff8e4],
-    [.668, -.289, .228, .138, 0xfff9e9],
-    [.733, -.267, .129, .126, 0xfff9e9],
-    [.777, -.264, .032, .111, 0xfff8e6],
-    [.816, -.279, -.023, .104, 0xfffaed],
-    [.861, -.268, -.059, .098, 0xfffbed],
-    [.897, -.241, -.085, .078, 0xfffaef],
-    [.922, -.21, -.117, .045, 0xfffdf3],
+    [.429, -.093, .037, .051, 0xaaa7a6], [.447, -.17, .099, .089, 0xb5b4b1],
+    [.485, -.227, .177, .124, 0xd1d1d0], [.539, -.276, .245, .144, 0xe5e5de],
+    [.607, -.294, .282, .15, 0xfff8e4], [.668, -.289, .228, .138, 0xfff9e9],
+    [.733, -.267, .129, .126, 0xfff9e9], [.777, -.264, .032, .111, 0xfff8e6],
+    [.816, -.279, -.023, .104, 0xfffaed], [.861, -.268, -.059, .098, 0xfffbed],
+    [.897, -.241, -.085, .078, 0xfffaef], [.922, -.21, -.117, .045, 0xfffdf3],
     [.931, -.181, -.147, .019, 0xfff5dd]
   ]
-  const sides = 16
-  const light = circle(sides, a => {
-    const k = Math.cos(a)
+  const count = 16
+  const light = circle(count, a => {
+    const k = cos(a)
     return .947 - k * .135 + (k > .86 ? .2 : 0)
   }, .5)
-  let prev
-  for (const [y, left, right, r, ink] of sections) {
-    const loop = circle(sides, a => [(left + right + (right - left) * Math.cos(a)) / 2, y, r * Math.sin(a)])
-    if (!prev) g.face(ink, loop)
-    else g.band(ink, prev, loop, .944, 1, light)
-    prev = loop
-  }
-  g.face(0xfff9dd, prev)
+  const rows = sections.map(([y, left, right, r]) =>
+    circle(count, a => [(left + right + (right - left) * cos(a)) / 2, y, r * sin(a)]))
+  g.face(sections[0][4], rows[0])
+  adjacent(rows, (a, b, i) => g.band(sections[i][4], a, b, .944, 1, light))
+  g.face(0xfff9dd, rows.at(-1))
 }
 
 function bill(g) {
@@ -198,25 +194,19 @@ function bill(g) {
     [-.333, .827, .795, .762, .033], [-.358, .819, .79, .768, .026],
     [-.378, .805, .786, .777, .017], [-.388, .791, .777, .77, .009]
   ]
-  let prev
-  for (const [x, high, bite, low, r] of stations) {
-    const loop = [[x, high, 0]]
-    for (const s of [1, -1]) {
-      const half = [[x, high * .74 + bite * .26, s * r * .81], [x, bite, s * r],
-        [x, bite - .006, s * r], [x, low, s * r * .67]]
-      loop.push(...(s === 1 ? half : half.reverse()))
-    }
-    if (prev) {
-      const bands = [0xffdc51, 0xffa614, 0x863915, x === -.358 ? 0xe63a17 : 0xf68414, 0xbb4d14]
-      for (let i = 0; i < 9; i++) {
-        const j = (i + 1) % 9
-        g.face(bands[Math.min(i, 8 - i)], [prev[i], loop[i], loop[j], prev[j]], i < 4 ? 1.07 : .87, i < 4 ? .84 : 1.05)
-      }
-    }
-    prev = loop
-  }
-  g.band(0xffbd1f, prev, [-.393, .772, 0], 1.08, .73)
-  for (const s of [-1, 1]) {
+  const rows = stations.map(([x, high, bite, low, r]) => {
+    const half = d => [[x, high * .74 + bite * .26, d * .81], [x, bite, d],
+      [x, bite - .006, d], [x, low, d * .67]]
+    return [[x, high, 0], ...half(r), ...half(-r).reverse()]
+  })
+  const bands = [0xffdc51, 0xffa614, 0x863915, 0xf68414, 0xbb4d14]
+  panels(rows, (points, i, j) => {
+    const band = Math.min(j, 8 - j)
+    const ink = band === 3 && stations[i + 1][0] === -.358 ? 0xe63a17 : bands[band]
+    g.face(ink, points, j < 4 ? 1.07 : .87, j < 4 ? .84 : 1.05)
+  })
+  g.band(0xffbd1f, rows.at(-1), [-.393, .772, 0], 1.08, .73)
+  for (const s of sides) {
     g.oval(0x913f10, [-.311, .814, s * .034], [.014, .0037, .0027], 7, 3, .13)
     g.turn('z', -.193, .846, .089 * s, [[-.006 * s, .025], [.007 * s, .029, 0xb98442],
       [.011 * s, .025, 0xffca5b], [.012 * s, .022, 0x603924],
@@ -229,42 +219,37 @@ function bill(g) {
 // markings on the outer primaries cross the entire vane at the tip.
 const featherProfile = [[0, .08], [.16, .73], [.327, .965], [.51, 1], [.71, .848], [.866, .565], [.95, .31]]
 const under = [.62, 1, .96, .57], over = [1, 1.23, .52, .45]
-function feather(g, side, from, to, width, camber, ink, whiteTip = false) {
-  const [x, y, z] = from
-  const u = to[0]
-  const v = to[1] - (whiteTip && side < 0 ? .025 : 0)
-  const w = to[2] * (whiteTip ? .27 : 1)
-  let prev
-  for (const [t, breadth] of featherProfile) {
-    const a = x + (u - x) * t
-    const curve = camber * t * (1 - t) * 4
-    const b = y + (v - y) * t - curve
-    // The long primaries sweep round the body and close over the tail.
-    const c = z + (w - z) * t + curve * (whiteTip ? 1.335 : .77)
-    const r = width * breadth
-    const slant = whiteTip && t === .866 ? .58 * r : 0
-    const section = [[a + slant, b - r, c * side], [a, b - r * .11, (c + r * .49) * side],
-      [a - slant, b + r, c * side], [a, b, (c - r * .52) * side]]
-    if (!prev) g.face(ink, section, .82)
-    else for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4
-      const color = whiteTip && t > .866 ? 0xfff7dc : ink
-      g.face(color, [prev[i], section[i], section[j], prev[j]], under[i], over[i])
-    }
-    prev = section
-  }
-  g.band(whiteTip ? 0xfff8e9 : ink, prev, [u, v, side * w], .92, 1.14)
-}
-
 function wing(g, side) {
-  feather(g, side, [.076, .548, .035], [.365, .586, .049], .041, .011, 0xdecfbe)
-  feather(g, side, [.115, .585, .069], [.39, .621, .079], .035, .016, 0xfff6e3)
-  feather(g, side, [-.096, .609, .129], [.301, .594, .093], .043, .043, 0x20354a, true)
-  feather(g, side, [-.08, .628, .148], [.358, .645, .113], .044, .042, 0x15263b, true)
-  feather(g, side, [-.023, .679, .162], [.39, .707, .121], .04, .047, 0x2a4058, true)
-  feather(g, side, [-.124, .638, .123], [.142, .578, .184], .017, .042, 0xfff6de)
-  feather(g, side, [-.058, .659, .16], [.231, .633, .16], .016, .046, 0xf9f5e8)
-  feather(g, side, [.021, .707, .166], [.296, .693, .152], .016, .045, 0xfff9e6)
+  function plume(from, [u, v, w], width, camber, ink, whiteTip = false) {
+    if (whiteTip && side < 0) v -= .025
+    if (whiteTip) w *= .27
+    const tip = [u, v, w]
+    const rows = featherProfile.map(([t, breadth]) => {
+      const [a, y, z] = between(from, tip, t)
+      const curve = camber * t * (1 - t) * 4
+      const b = y - curve
+      // The long primaries sweep round the body and close over the tail.
+      const c = z + curve * (whiteTip ? 1.335 : .77)
+      const r = width * breadth
+      const slant = whiteTip && t === .866 ? .58 * r : 0
+      return [[a + slant, b - r, c * side], [a, b - r * .11, (c + r * .49) * side],
+        [a - slant, b + r, c * side], [a, b, (c - r * .52) * side]]
+    })
+    g.face(ink, rows[0], .82)
+    panels(rows, (points, i, j) => {
+      const color = whiteTip && featherProfile[i + 1][0] > .866 ? 0xfff7dc : ink
+      g.face(color, points, under[j], over[j])
+    })
+    g.band(whiteTip ? 0xfff8e9 : ink, rows.at(-1), [u, v, side * w], .92, 1.14)
+  }
+  plume([.076, .548, .035], [.365, .586, .049], .041, .011, 0xdecfbe)
+  plume([.115, .585, .069], [.39, .621, .079], .035, .016, 0xfff6e3)
+  plume([-.096, .609, .129], [.301, .594, .093], .043, .043, 0x20354a, true)
+  plume([-.08, .628, .148], [.358, .645, .113], .044, .042, 0x15263b, true)
+  plume([-.023, .679, .162], [.39, .707, .121], .04, .047, 0x2a4058, true)
+  plume([-.124, .638, .123], [.142, .578, .184], .017, .042, 0xfff6de)
+  plume([-.058, .659, .16], [.231, .633, .16], .016, .046, 0xf9f5e8)
+  plume([.021, .707, .166], [.296, .693, .152], .016, .045, 0xfff9e6)
 
   // A single arched shoulder sweeps over the rows of flight feathers.
   const cover = [
@@ -273,25 +258,22 @@ function wing(g, side) {
     [.069, .591, .765, .207], [.136, .628, .746, .193],
     [.202, .661, .721, .168], [.265, .691, .699, .131]
   ]
-  let prev
-  for (const [x, low, high, z] of cover) {
+  const rows = cover.map(([x, low, high, z]) => {
     const d = high - low
-    const section = [[x, low + d * .45, (z - .09) * side],
-      [x, low, (z - .025) * side], [x, low + d * .14, (z - .006) * side],
-      [x, low + d * .41, z * side], [x, low + d * .75, (z - .013) * side],
-      [x, high - d * .059, (z - .043) * side], [x, high, (z - .066) * side]]
-    if (!prev) g.face(0x9db8c7, section)
-    else for (let i = 0; i < section.length; i++) {
-      const j = (i + 1) % section.length
-      const ink = [0x344c64, 0x4d6780, 0x6d8da8, 0x88a5bc, 0xabc4cc, 0xf9f4df, 0xdadacb][i]
-      g.face(ink, [prev[i], section[i], section[j], prev[j]], .8 - x, 1.16 - x)
-    }
-    prev = section
-  }
-  g.face(0x849aaa, prev)
-  feather(g, side, [-.095, .657, .175], [.083, .614, .212], .016, .021, 0x6e8fa7)
-  feather(g, side, [-.032, .679, .199], [.159, .655, .198], .018, .014, 0x7c9bb3)
-  feather(g, side, [.002, .713, .199], [.213, .688, .171], .015, .013, 0x93acc1)
+    const at = (y, inset) => [x, y, (z - inset) * side]
+    return [at(low + d * .45, .09), at(low, .025), at(low + d * .14, .006), at(low + d * .41, 0),
+      at(low + d * .75, .013), at(high - d * .059, .043), at(high, .066)]
+  })
+  const shades = [0x344c64, 0x4d6780, 0x6d8da8, 0x88a5bc, 0xabc4cc, 0xf9f4df, 0xdadacb]
+  g.face(0x9db8c7, rows[0])
+  panels(rows, (points, i, j) => {
+    const [x] = cover[i + 1]
+    g.face(shades[j], points, .8 - x, 1.16 - x)
+  })
+  g.face(0x849aaa, rows.at(-1))
+  plume([-.095, .657, .175], [.083, .614, .212], .016, .021, 0x6e8fa7)
+  plume([-.032, .679, .199], [.159, .655, .198], .018, .014, 0x7c9bb3)
+  plume([.002, .713, .199], [.213, .688, .171], .015, .013, 0x93acc1)
 }
 
 function foot(g, x, z) {
@@ -313,9 +295,9 @@ function rope(g, x, y) {
   const shine = [.99, 1.21, .84, .58, .45, .67]
   const section = i => shine.map((_, j) => {
     const b = TAU * j / 6
-    const a = TAU * (i - .665 * Math.sin(b)) / count
-    const r = .173 + Math.cos(b) * (i % 2 ? .021 : .015)
-    return [x + r * Math.cos(a), y + .02 * Math.sin(b) + .008 * Math.cos(a + 1), r * Math.sin(a)]
+    const a = TAU * (i - .665 * sin(b)) / count
+    const r = .173 + cos(b) * (i % 2 ? .021 : .015)
+    return [x + r * cos(a), y + .02 * sin(b) + .008 * cos(a + 1), r * sin(a)]
   })
   const first = section(0)
   let prev = first
@@ -329,13 +311,13 @@ function rope(g, x, y) {
 function post(g) {
   const x = -.014
   const timber = [0x815338, 0x955c3c, 0xb97241, 0xab6a42, 0x9f5c34, 0xbe7d4d, 0xd5985b]
-  const wood = (n, r, y) => [x + r * Math.cos(TAU * n / 16), y, r * Math.sin(TAU * n / 16)]
+  const wood = (n, r, y) => [x + r * cos(TAU * n / 16), y, r * sin(TAU * n / 16)]
   for (let i = 0; i < 16; i++) {
     const ink = timber[i % timber.length]
     const a = wood(i, .168, -.041), b = wood(i + 1, .168, -.041)
     const c = wood(i, .165, .332), d = wood(i + 1, .165, .332)
     g.face(ink, [a, b, d, c], .68, 1.21)
-    const y = .145 + .067 * Math.sin(i * 7)
+    const y = .145 + .067 * sin(i * 7)
     const cut = wood(i + .37, .166, y)
     g.face(0x74452f, [a, wood(i + .19, .168, -.03), cut], .59, 1.02)
     g.face(0xe7a66d, [cut, wood(i + .66, .168, y - .064), d], .77, .92)
@@ -354,7 +336,7 @@ function gull(g) {
   post(g)
   plumage(g)
   bill(g)
-  for (const side of [-1, 1]) wing(g, side)
+  for (const side of sides) wing(g, side)
   foot(g, -.084, -.044)
   foot(g, .022, .065)
   stone(g, -.18, -.021, .031, .066, .074, .062, .17, .06, 0x8f9893)
@@ -371,10 +353,10 @@ const ivory = 0xffebba, mist = 0xabc5c7, slate = 0x517385
 function needle(g) {
   // Turn the saucer and its copper roof together. A narrow strip of warm
   // reflected light wraps around the otherwise cool metal and glass.
-  function lathe(profile, sides) {
-    const facing = circle(sides, Math.cos, .5)
+  function lathe(profile, count) {
+    const facing = circle(count, cos, .5)
     const sunlight = facing.map(k => .968 + k * .257)
-    revolve(profile, sides, (x, y, z) => [x, y, z], (base, rim, [, , ink]) => {
+    revolve(profile, count, (x, y, z) => [x, y, z], (base, rim, [, , ink]) => {
       const colors = facing.map(k => k > .9 && ink !== ivory ? 0xe9c593 : ink)
       g.band(colors, base, rim, .92, 1.08, sunlight)
     })
@@ -384,14 +366,11 @@ function needle(g) {
   const flutes = [ivory, 0xe8d6b6, 0x668096, slate, mist, 0xf3cc91]
   for (let leg = 0; leg < 3; leg++) {
     const a = leg * TAU / 3 + Math.PI / 6
-    let prev
-    for (const [y, reach, radius] of [[.018, .124, .018], [.128, .09, .015],
+    const rows = [[.018, .124, .018], [.128, .09, .015],
       [.28, .054, .013], [.417, .035, .012], [.504, .042, .012],
-      [.608, .059, .013], [.698, .082, .016]]) {
-      const loop = circle(6, b => [reach * Math.cos(a) + radius * Math.cos(b), y, reach * Math.sin(a) + radius * Math.sin(b)])
-      if (prev) g.band(flutes, prev, loop, .88, 1.11)
-      prev = loop
-    }
+      [.608, .059, .013], [.698, .082, .016]].map(([y, reach, radius]) =>
+      circle(6, b => [reach * cos(a) + radius * cos(b), y, reach * sin(a) + radius * sin(b)]))
+    adjacent(rows, (base, rim) => g.band(flutes, base, rim, .88, 1.11))
   }
   lathe([[.021, .025], [.055, .024, slate], [.386, .018, 0x426779],
     [.64, .017, 0x456278], [.678, .034, slate]], 10)
@@ -414,7 +393,7 @@ function needle(g) {
     [.991, .003, 0x527278], [1, 0, 0xffb04a]], 8)
   for (const [count, y, h, r, top] of [[20, .724, .782, .132, .156], [12, .105, .146, .093, .103]]) {
     for (let i = 0; i < count; i++) {
-      const a = TAU * i / count, u = Math.cos(a), v = Math.sin(a)
+      const a = TAU * i / count, u = cos(a), v = sin(a)
       g.rod(0xffeacc, [r * u, y, r * v], [top * u, h, top * v], .0029, .0025, 4)
     }
   }
@@ -433,31 +412,29 @@ function tower(g, x, z, w, h, ink, trim = '', slope = 0) {
     const j = (i + 1) % plan.length
     const light = [.74, .97, 1.06, .85, .82, .66][i]
     const side = i === 2 ? 0xf1cc99 : i === 3 ? 0xc5b599 : ink
-    g.face(side, [base[i], base[j], eave[j], eave[i]], light * .74, light * 1.1)
-    g.face(ivory, [eave[i], eave[j], roof[j], roof[i]], .81 + i * .046, 1.19)
+    g.face(side, facet(base, eave, i, j), light * .74, light * 1.1)
+    g.face(ivory, facet(eave, roof, i, j), .81 + i * .046, 1.19)
     if (i > 1 || !trim) continue
-    const edge = (t, y) => [base[i][0] + (base[j][0] - base[i][0]) * t, y,
-      base[i][2] + (base[j][2] - base[i][2]) * t + .002]
-    const pane = (a, b, y, top, color, k = 1) => {
-      g.face(color, [edge(a, y), edge(b, y), edge(b, top), edge(a, top)], k * .91, k)
+    const pane = (a, b, bottom, top, rightBottom = bottom, rightTop = top) => {
+      const [x, , z] = between(base[i], base[j], a), [u, , w] = between(base[i], base[j], b)
+      return [[x, bottom, z + .002], [u, rightBottom, w + .002], [u, rightTop, w + .002], [x, top, z + .002]]
     }
     if (trim === 'bands') {
       for (let level = h - .027; level > .055; level -= .023) {
         const a = level + eave[i][1] - h, b = level + eave[j][1] - h
-        g.face(0x95b4c1, [edge(0, a - .004), edge(1, b - .004), edge(1, b), edge(0, a)], i ? .63 : .51, i ? .72 : .58)
+        g.face(0x95b4c1, pane(0, 1, a - .004, a, b - .004, b), i ? .63 : .51, i ? .72 : .58)
       }
     } else if (trim === 'ribs') {
       const n = i === 0 ? 2 : 4
       for (let k = 0; k < n; k++) {
         const a = k / n, b = a + .25 / n
         const top = t => eave[i][1] + t * (eave[j][1] - eave[i][1])
-        g.face(k === 0 && i ? ivory : 0xbcd1ce,
-          [edge(a, .022), edge(b, .022), edge(b, top(b)), edge(a, top(a))], .64, 1.07)
+        g.face(k === 0 && i ? ivory : 0xbcd1ce, pane(a, b, .022, top(a), .022, top(b)), .64, 1.07)
       }
     } else if (trim === 'glass') {
       for (let y = h - .03; y > .032; y -= .031) {
-        pane(.16, .48, y, y + .014, slate, .93)
-        if (i) pane(.64, .898, y, y + .014, slate, .87)
+        g.face(slate, pane(.16, .48, y, y + .014), .93 * .91, .93)
+        if (i) g.face(slate, pane(.64, .898, y, y + .014), .87 * .91, .87)
       }
     }
   }
@@ -495,7 +472,7 @@ function downtown(g) {
   for (const [i, h] of [.164, .115, .103, .149, .119, .183, .176, .124, .172, .102, .119,
     .184, .143, .126, .089, .133, .114, .099].entries()) {
     const x = .246 + i * .081
-    tower(g, x, .009 + (i % 3) * .018, .083 + .014 * Math.cos(i * 4.1), h,
+    tower(g, x, .009 + (i % 3) * .018, .083 + .014 * cos(i * 4.1), h,
       [0x829ea5, 0xa79d90, 0x78969b, 0xcfb595][i % 4], i % 3 ? 'glass' : 'bands')
   }
 }
@@ -504,10 +481,10 @@ function hills(g) {
   const ridge = (points, z, front, ink) => {
     let prev
     for (const [i, [x, y]] of points.entries()) {
-      const d = z + .024 * Math.cos(i * 1.72)
+      const d = z + .024 * cos(i * 1.72)
       const crest = [x, y, d]
       const lip = [x, y * .93, d + .027]
-      const foot = [x, -.002, front - .015 * Math.sin(i * 1.38)]
+      const foot = [x, -.002, front - .015 * sin(i * 1.38)]
       const back = [x, -.003, d - .134]
       if (prev) {
         g.face(ink, [prev.back, back, crest, prev.crest], .77, 1.02)
@@ -526,9 +503,9 @@ function hills(g) {
     [1.697, .058], [1.869, .033], [2.036, .006], [2.108, .002]], -.092, .084, 0x829e87)
   for (const [start, count, step] of [[-.53, 14, .028], [.097, 8, .029], [1.337, 15, .028]]) {
     for (let i = 0; i < count; i++) {
-      const x = start + i * step + .007 * Math.sin(i * 7)
-      const y = .069 + .018 * Math.cos(x * 75) + .012 * Math.cos(x * 181)
-      const z = .054 + .016 * Math.sin(i * 4)
+      const x = start + i * step + .007 * sin(i * 7)
+      const y = .069 + .018 * cos(x * 75) + .012 * cos(x * 181)
+      const z = .054 + .016 * sin(i * 4)
       const r = step * (i % 2 ? .71 : .95)
       g.rod([0x718e7f, 0x6a8e8a, 0x93a37f][i % 3], [x, .018, z], [x + .004, y, z], r, 0, 4)
     }
@@ -542,15 +519,15 @@ function waterfront(g) {
     const a = .132, b = .069, peak = h + .018
     g.box(0xa58e76, x, x + w, .006, h, b, a)
     g.panel(0x667e86, x, x + w, .008, h, a + .002)
-    g.face(0xffd694, [[x, h, a], [x + w, h, a], [x + w, peak, .1], [x, peak, .1]], .77, 1.12)
-    g.face(0xd99261, [[x, h, b], [x + w, h, b], [x + w, peak, .1], [x, peak, .1]])
+    g.face(0xffd694, board(x, x + w, h, peak, a, .1), .77, 1.12)
+    g.face(0xd99261, board(x, x + w, h, peak, b, .1))
     for (const end of [x, x + w]) g.face(0xefae77, [[end, h, b], [end, h, a], [end, peak, .1]])
     // Small gabled loading bays face the water, out beyond the sea wall.
     const u = x + w - .017
     g.box(0xe7ac88, u - .016, u + .016, .005, h, a - .003, a + .021)
     g.face(0xf1bd92, [[u - .016, h, a + .021], [u + .016, h, a + .021], [u, peak, a + .021]])
     for (const e of [u - .018, u + .018]) {
-      g.face(0xd58759, [[e, h, a + .024], [e, h, .1], [u, peak, .1], [u, peak, a + .024]])
+      g.face(0xd58759, endPanel(a + .024, .1, h, peak, e, u))
     }
   }
 }
@@ -561,24 +538,16 @@ const water = (x, y, lift = 0) => [x, y + lift, .085 - 2.07 * y + lift]
 
 function bay(g) {
   const cross = [
-    [0, -.699, .619, 1.127, 1.692, 2.115],
-    [-.053, -.74, .725, 1.212, 1.52, 2.139],
-    [-.102, -.756, .571, .934, 1.403, 2.153],
-    [-.176, -.755, .28, .766, 1.676, 2.177],
+    [0, -.699, .619, 1.127, 1.692, 2.115], [-.053, -.74, .725, 1.212, 1.52, 2.139],
+    [-.102, -.756, .571, .934, 1.403, 2.153], [-.176, -.755, .28, .766, 1.676, 2.177],
     [-.243, -.735, .09, .57, 1.461, 2.17]
-  ]
+  ].map(([y, ...xs]) => xs.map(x => water(x, y)))
   const waterInks = [
-    [0x68a8ad, 0x568b9d, 0x9ac1ad, 0x6babb2],
-    [0x69aab4, 0x568a9b, 0x70adb2, 0x64a3ae],
-    [0x639fae, 0x609fb1, 0x62a3af, 0x65a6a9],
-    [0x548fa2, 0x538ea3, 0x599bad, 0x538ea3]
+    [0x68a8ad, 0x568b9d, 0x9ac1ad, 0x6babb2], [0x69aab4, 0x568a9b, 0x70adb2, 0x64a3ae],
+    [0x639fae, 0x609fb1, 0x62a3af, 0x65a6a9], [0x548fa2, 0x538ea3, 0x599bad, 0x538ea3]
   ]
-  for (let i = 0; i < 4; i++) {
-    const [y, ...a] = cross[i], [h, ...b] = cross[i + 1]
-    for (let j = 0; j < 4; j++) {
-      g.face(waterInks[i][j], [water(a[j], y), water(a[j + 1], y),
-        water(b[j + 1], h), water(b[j], h)], 1.13, .94)
-    }
+  for (const [i, row] of waterInks.entries()) {
+    row.forEach((ink, j) => g.face(ink, facet(cross[i], cross[i + 1], j), 1.13, .94))
   }
   const glints = [
     [-.43, -.019, .273], [-.497, -.043, .083], [-.24, -.051, .123], [-.161, -.021, .235],
@@ -592,7 +561,7 @@ function bay(g) {
     g.face(i % 3 ? 0xffeab1 : 0xf9face, [water(x - w * .55, y, .003), water(x - w * .23, y - k, .003),
       water(x + w * .54, y + k * .42, .003), water(x + w * .28, y + k, .003)], .77, 1.16)
   }
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const point = (x, y, lift) => water(.711 + side * x, y, lift)
     const shore = [point(1.411, 0, .009), point(1.469, -.158, .028), point(1.458, -.249, .004),
       point(1.284, -.245, .002), point(1.162, -.16, .004), point(.921 + side * .039, -.124, .003),
@@ -634,17 +603,8 @@ function ferry(g) {
 }
 
 function seattle(g) {
-  hills(g)
-  downtown(g)
-  needle(g)
-  waterfront(g)
-  bay(g)
-  ferry(g)
+  for (const build of [hills, downtown, needle, waterfront, bay, ferry]) build(g)
+  return g.mesh(false)
 }
 
-export function create(name) {
-  const g = craft()
-  const build = { cairn, gull, seattle }[name]
-  build(g)
-  return g.mesh(name !== 'seattle')
-}
+export const create = models({ cairn, gull, seattle })

@@ -1,8 +1,6 @@
-import { TAU } from '../route.js'
-import { craft } from './craft.js'
+import { between, craft, shift, sides, TAU } from './craft.js'
 
 const { cos, sin } = Math
-const sides = [-1, 1]
 const cobalt = [0x212269, 0x3034a4, 0x364ed0, 0x6388f7]
 const azure = [0x1e2b76, 0x2b409f, 0x3061d7, 0x79a4ff]
 const iris = [0x2c246e, 0x3939ac, 0x505cda, 0x8e9afa]
@@ -75,23 +73,22 @@ function spike(g, foot, elbow, from, top, bow, radius, rows, inks, phase) {
     const t = i / (rows - 1), spin = phase + i * 2.73
     for (let j = -2; j <= 2; j++) {
       const a = j * TAU / 5 + .5 * sin(spin) + .09 * cos(j + spin)
+      const c = cos(a), s = sin(a)
       const r = radius * (1 - .22 * t * t + .053 * cos(j * 2 + spin))
       const h = .082 + .577 * t + .023 * cos(a + spin)
       const lift = .19 * t - .07 + .075 * cos(spin + j)
-      const p = (x, y, d) => at(h, r * (x * cos(a) + d * sin(a)),
-        r * (y + d * lift), r * (d * cos(a) - x * sin(a)))
+      const p = (x, y, d) => at(h, r * (x * c + d * s), r * (y + d * lift), r * (d * c - x * s))
       const old = !i && cos(phase + 2 * j) < -.4
       const spot = old ? 0xd875a1 : t < .8 ? 0xfff9e9 : 0xd7eaff
-      flower(g, p, t === 1 ? azure : inks, cos(a) > 0 && spot, .88 + .2 * cos(a) - .13 * sin(a))
+      flower(g, p, t === 1 ? azure : inks, c > 0 && spot, .88 + .2 * c - .13 * s)
     }
   }
   for (let i = 0; i < 10; i++) {
     const a = phase + i * 2.4, t = i / 9
-    const reach = radius * (1.17 - .96 * t)
-    const w = radius * (.53 - .24 * t)
-    const p = (x, y, d) => at(.716 + t * .162,
-      w * x * cos(a) + reach * d * sin(a), length * (.177 - .055 * t) * y,
-      reach * d * cos(a) - w * x * sin(a))
+    const c = cos(a), s = sin(a), h = length * (.177 - .055 * t)
+    const reach = radius * (1.17 - .96 * t), w = radius * (.53 - .24 * t)
+    const p = (x, y, d) => at(.716 + t * .162, w * x * c + reach * d * s, h * y,
+      reach * d * c - w * x * s)
     bud(g, p, i < 3 ? 0xa2bafa : i < 6 ? 0xe5f1ff : 0xfff9e3)
   }
 }
@@ -105,11 +102,11 @@ function blade(g, start, tip, width, bend, ink, wide = false) {
     : [[.21, .93], [.49, 1], [.77, .59]]
   let last, tone
   for (const [t, w] of cut) {
-    const span = width * w, curve = 4 * t * (1 - t)
+    const [x, y, z] = between(start, tip, t)
+    const span = width * w, bow = bend * (4 * t * (1 - t))
     const row = [-1, 0, 1].map(s => {
-      const offset = bend * curve + s * span / 2
-      return [start[0] + t * dx + u * offset, start[1] + t * dy + v * offset,
-        start[2] + (tip[2] - start[2]) * t + span * (s ? s * (t - .38) * .27 : .21)]
+      const offset = bow + s * span / 2
+      return [x + u * offset, y + v * offset, z + span * (s ? s * (t - .38) * .27 : .21)]
     })
     const next = .64 + .8 * t
     for (const s of sides) {
@@ -119,8 +116,7 @@ function blade(g, start, tip, width, bend, ink, wide = false) {
       if (t === cut.at(-1)[0]) g.face(ink, [row[k], row[1], tip], light * next, 1.57)
     }
     if (wide && last && t < .9) {
-      const vein = row[1].map((n, i) => n + .085 * (row[0][i] - n))
-      vein[2] += .0007
+      const vein = shift(between(row[1], row[0], .085), 0, 0, .0007)
       g.face(ink, [last[1], row[1], vein], next * 1.78, next * 1.37)
     }
     last = row
@@ -139,8 +135,7 @@ function fan(g, foot, center, radius, tilt, ink) {
   }
 }
 
-export function create(name) {
-  if (name !== 'bluebonnets') return
+export function create() {
   const g = craft()
   // The planting sweeps into the picture from the lower left. Keep the
   // tips and most of the palmate fans inside the narrowest phone crop.

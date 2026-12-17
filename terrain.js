@@ -1,8 +1,10 @@
 import {
   campus, campusAngle, cameraBearing, cellDepth, cellWidth, crossings, deckHeight, end, extent,
-  forest, gridWidth, lakeside, length, lerp, path, sampleGrid, seeded, slope, smooth, smoothBand, solarAngle, TAU, trailScale
+  forest, gridIndex, lakeside, length, lerp, path, sampleGrid, seeded, slope, smooth, smoothBand, solarAngle, trailScale
 } from './route.js'
+import { circle, facet, grow, palette, sides, TAU } from './geometry.js'
 
+const { abs, cos, sin, min, max } = Math
 const streams = [
   { from: 19, to: 45, lake: false },
   { from: 80, to: 101, lake: true }
@@ -11,16 +13,16 @@ const [river, lake] = streams
 const between = (value, low, high) => value > low && value < high
 
 function channel(stream, distance, highWater = false) {
-  const fraction = Math.min(1, Math.max(0, (distance - stream.from) / (stream.to - stream.from)))
+  const fraction = min(1, max(0, (distance - stream.from) / (stream.to - stream.from)))
   if (stream.lake) {
-    const span = Math.sqrt(4 * fraction * (1 - fraction)) * (22 + Math.sin(distance * .91) + 1.1 * Math.cos(distance * .51))
-    const middle = lakeside + Math.sin(distance * .62) * .66
+    const span = Math.sqrt(4 * fraction * (1 - fraction)) * (22 + sin(distance * .91) + 1.1 * cos(distance * .51))
+    const middle = lakeside + sin(distance * .62) * .66
     return { span, middle, edge: middle - span / 2 }
   }
   const crossing = smoothBand(distance, 22, 25, 29, 33)
-  const span = (3.4 + crossing * 3.9 + Math.cos(distance * .8) * .7) * smooth(fraction, 0, .1) * smooth(1 - fraction, 0, .12)
+  const span = (3.4 + crossing * 3.9 + cos(distance * .8) * .7) * smooth(fraction, 0, .1) * smooth(1 - fraction, 0, .12)
   const middle = path(distance) - .8 * crossing + 7.8 * (1 - smooth(distance, 23, 31)) - 3.95
-    + Math.sin(distance * .65) * .48 + 10 * (1 - smooth(distance, 19, 25)) - 12 * smooth(distance, 39, 45)
+    + sin(distance * .65) * .48 + 10 * (1 - smooth(distance, 19, 25)) - 12 * smooth(distance, 39, 45)
   // Give the river a broad outside bend under the bridge, then turn
   // away from its far end so both abutments meet dry land.
   const bend = 3.65 * smoothBand(distance, 23, 24.55, 25, 29)
@@ -38,57 +40,41 @@ function waterAt(east, distance) {
   for (const stream of streams) {
     if (distance < stream.from || distance > stream.to) continue
     const { middle, span } = channel(stream, distance, true)
-    if (Math.abs(east - middle) < .5 * span + .15) return true
+    if (abs(east - middle) < .5 * span + .15) return true
   }
   return false
 }
 
 function heightAt(east, distance) {
-  const side = east - path(distance)
-  let hill = smooth(Math.abs(side), 2.2, 9)
+  const offset = abs(east - path(distance))
+  let hill = smooth(offset, 2.2, 9)
+  if (!hill) return slope(distance)
   for (const stream of streams) {
     if (distance < stream.from - 1 || distance > stream.to + 1) continue
     const { middle, span } = channel(stream, distance)
-    hill *= smooth(Math.abs(east - middle), span * .5 + .7, span * .5 + 2.5)
+    hill *= smooth(abs(east - middle), span * .5 + .7, span * .5 + 2.5)
   }
-  const meadow = .36 + .68 * Math.sin(east * .44 + distance * .19) + .34 * Math.sin(east * .99 - distance * .3)
-  return slope(distance) + hill * (meadow + smooth(Math.abs(side), 7, 18) * (1.04 + Math.sin(distance / 6) * .68))
+  const meadow = .36 + .68 * sin(east * .44 + distance * .19) + .34 * sin(east * .99 - distance * .3)
+  return slope(distance) + hill * (meadow + smooth(offset, 7, 18) * (1.04 + sin(distance / 6) * .68))
 }
 
 function ground(east, distance, lift = 0) {
   return [east, heightAt(east, distance) + lift, -distance]
 }
 
-// Decode the small paper palette once. The vertex shader expects linear RGB.
-const colors = new Map()
-function pigment(hex) {
-  if (!colors.has(hex)) {
-    const rgb = Number.parseInt(hex.slice(1), 16)
-    colors.set(hex, [rgb >> 16, (rgb >> 8) & 255, rgb & 255].map(value => {
-      const c = value / 255
-      return c < .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4
-    }))
-  }
-  return colors.get(hex)
-}
-
-function tint(hex, amount = 1) {
-  const [r, g, b] = pigment(hex)
-  return [r * amount, g * amount, b * amount]
-}
+const tint = palette(c => c < .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
 
 function blend(color, hex, amount) {
   if (!amount) return color
-  const other = pigment(hex)
+  const other = tint(hex)
   for (let i = 0; i < 3; i++) color[i] += (other[i] - color[i]) * amount
   return color
 }
 
 export function buildTerrain() {
-  const stride = gridWidth * 2 + 1
-  const heights = new Float32Array(stride * ((end + 22) / cellDepth + 1))
-  for (let i = 0; i < heights.length; i++) {
-    heights[i] = heightAt((i % stride - gridWidth) * cellWidth, Math.floor(i / stride) * cellDepth - 18)
+  const heights = new Float32Array(gridIndex(36, end + 4) + 1)
+  for (let z = -18; z <= end + 4; z += cellDepth) {
+    for (let x = -36; x <= 36; x += cellWidth) heights[gridIndex(x, z)] = heightAt(x, z)
   }
   const { gridHeight, surfaceAt } = sampleGrid(heights)
   const sections = new Map()
@@ -111,12 +97,12 @@ export function buildTerrain() {
   // Tiles and their smaller draw ranges use the same XYZ minima and maxima.
   const emptyBounds = () => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
   function extend(box, x, y, z) {
-    box[0] = Math.min(box[0], x)
-    box[1] = Math.min(box[1], y)
-    box[2] = Math.min(box[2], z)
-    box[3] = Math.max(box[3], x)
-    box[4] = Math.max(box[4], y)
-    box[5] = Math.max(box[5], z)
+    box[0] = min(box[0], x)
+    box[1] = min(box[1], y)
+    box[2] = min(box[2], z)
+    box[3] = max(box[3], x)
+    box[4] = max(box[4], y)
+    box[5] = max(box[5], z)
   }
 
   // Grow the typed arrays as each tile fills. Indices grow separately
@@ -130,12 +116,6 @@ export function buildTerrain() {
       colors: new Uint8Array(capacity),
       indices: new Uint16Array(capacity)
     }
-  }
-
-  function grow(buffer, required) {
-    const next = new buffer.constructor(Math.max(buffer.length * 2, required))
-    next.set(buffer)
-    return next
   }
 
   // A section spans part of the trail and part of the hillside. Keeping
@@ -177,7 +157,7 @@ export function buildTerrain() {
       part.colors = grow(part.colors, required)
     }
     const { east, depth, positions, colors, bounds } = part
-    if (typeof color === 'string') color = pigment(color)
+    if (typeof color === 'number') color = tint(color)
     const flat = typeof color[0] === 'number'
     // Store signed offsets from the tile centre in six bytes per vertex.
     // Every tile uses the same grid so shared corners meet exactly.
@@ -192,7 +172,7 @@ export function buildTerrain() {
       positions[cursor] = x
       positions[cursor + 1] = y
       positions[cursor + 2] = z
-      for (let k = 0; k < 3; k++) colors[cursor++] = Math.min(255, Math.round(ink[k] * 255))
+      for (let k = 0; k < 3; k++) colors[cursor++] = min(255, Math.round(ink[k] * 255))
     }
     for (let i = 2; fan && i < points.length; i++) triangle(part, first, first + i - 1, first + i)
     return first
@@ -212,42 +192,42 @@ export function buildTerrain() {
     }
   }
 
-  function soil(east, distance) {
-    const extra = smooth(distance, end - 1, end + 4) * Math.abs(east - path(end)) * .38
-    return extra ? ground(east, distance - extra) : [east, gridHeight(east, distance), -distance]
-  }
-
-  const sunlight = distance => Math.cos(solarAngle(Math.max(0, distance / length)))
+  const sunlight = distance => cos(solarAngle(max(0, distance / length)))
 
   // Bake the changing aspect of the hills into the wash. Use neighbouring
   // heights across tile boundaries so ridges catch the same light on both sides.
   function meadow(x, z, height = gridHeight) {
-    const offset = Math.abs(x - path(z))
-    const shade = tint('#8cba48')
-    blend(shade, '#5c9a4c', smooth(offset, 2, 9))
+    const offset = abs(x - path(z))
+    const shade = tint(0x8cba48)
+    blend(shade, 0x5c9a4c, smooth(offset, 2, 9))
     const prairie = smoothBand(z, 3, 9, 11, 19) * smooth(x, 6, 14)
-    blend(shade, '#dcba54', prairie * (.23 + .21 * smooth(offset, 2, 7)))
-    blend(shade, '#357b50', .88 * smoothBand(z, 34, 44, 54, 62))
-    blend(shade, '#dfa144', .78 * smoothBand(z, 55, 64, 73, 83))
-    blend(shade, '#42814a', .81 * smooth(z, 93, 107))
-    blend(shade, '#a6a664', smooth(z, end - 17, end + 1) * .69)
-    const dx = Math.abs(x) >= 36 ? 0
+    blend(shade, 0xdcba54, prairie * (.23 + .21 * smooth(offset, 2, 7)))
+    blend(shade, 0x357b50, .88 * smoothBand(z, 34, 44, 54, 62))
+    blend(shade, 0xdfa144, .78 * smoothBand(z, 55, 64, 73, 83))
+    blend(shade, 0x42814a, .81 * smooth(z, 93, 107))
+    blend(shade, 0xa6a664, smooth(z, end - 17, end + 1) * .69)
+    const dx = abs(x) >= 36 ? 0
       : (height(x + cellWidth, z) - height(x - cellWidth, z)) / (2 * cellWidth * trailScale)
     const dz = z <= -18 || z >= end + 4 ? 0
       : (height(x, z + cellDepth) - height(x, z - cellDepth)) / (2 * cellDepth * trailScale)
     const side = sunlight(z)
     const exposure = (1 + .69 * side * dx - .58 * dz) / Math.sqrt(1 + dx * dx + dz * dz)
-    const wash = .107 * Math.sin(z * .64 + x * .89 + .61 * Math.sin(x * 1.3))
-      + .086 * Math.cos(x * .97 - z * .39) + .054 * Math.sin(x * 1.8 + z * 1.5)
+    const wash = .107 * sin(z * .64 + x * .89 + .61 * sin(x * 1.3))
+      + .086 * cos(x * .97 - z * .39) + .054 * sin(x * 1.8 + z * 1.5)
     const light = .82 * (exposure - 1) + wash - .14 * (1 - smooth(offset, .7, 1.68))
-    return light < 0 ? blend(shade, '#1c5148', Math.min(.64, -light)) : blend(shade, '#ffe470', light * .52)
+    return light < 0 ? blend(shade, 0x1c5148, min(.64, -light)) : blend(shade, 0xffe470, light * .52)
   }
 
   // Adjacent meadow cells share their corners.
+  const summitEast = path(end)
   function soilIndex(part, x, z) {
-    const key = (z + 18) * 2 * 128 + (x + 36) / cellWidth
+    const key = gridIndex(x, z)
     const { grid } = part
-    if (!grid.has(key)) grid.set(key, paint(part, meadow(x, z), [soil(x, z)]))
+    if (!grid.has(key)) {
+      const extra = smooth(z, end - 1, end + 4) * abs(x - summitEast) * .38
+      const point = extra ? ground(x, z - extra) : [x, heights[key], -z]
+      grid.set(key, paint(part, meadow(x, z), [point]))
+    }
     return grid.get(key)
   }
 
@@ -268,59 +248,68 @@ export function buildTerrain() {
     const rim = ribbon(columns.slice(1).map((_, i) => i))
     for (let z = -18; z <= 84; z += cellDepth) {
       rim(section(columns[0], z), columns.map(x => ground(x, z)),
-        columns.map(x => x === 36 ? meadow(x, z) : tint('#50824d')))
+        columns.map(x => x === 36 ? meadow(x, z) : tint(0x50824d)))
     }
   }
 
-  function trailWidth(distance, side) {
+  function trailWidth(distance, side, width) {
     // Leave grass for the stump, the fire ring and the coffee cart.
     const verge = side < 0
-      ? .298 * (1 - smooth(Math.abs(distance - .5), 0, 3.2))
-        + .195 * (1 - smooth(Math.abs(distance - 108), 1, 3.9))
-      : .37 * (1 - smooth(Math.abs(distance - 110.5), .9, 5.3))
-    const nick = .012 * Math.sin(3.6 * distance + side) + .006 * Math.cos(8.2 * distance - side)
-    return (extent(distance) - verge) / 1.17 * (1 + nick)
+      ? .298 * (1 - smooth(abs(distance - .5), 0, 3.2))
+        + .195 * (1 - smooth(abs(distance - 108), 1, 3.9))
+      : .37 * (1 - smooth(abs(distance - 110.5), .9, 5.3))
+    const nick = .012 * sin(3.6 * distance + side) + .006 * cos(8.2 * distance - side)
+    return (width - verge) / 1.17 * (1 + nick)
   }
+
+  // Leave the railway approach and the seams at both decks clean.
+  const clearOfBridges = d => (d < 55 || d > 60)
+    && crossings.every(({ start, finish }) => d < start - .3 || d > finish + .3)
 
   // Carry a pale, worn centre around the bends, with a narrow turned lip
   // and ochre cut faces. Keep the washes continuous across the tile edges.
+  const wear = seeded(23871)
   let trail
   function trailRow(distance, taper = 1) {
     trail ??= ribbon([0, 2, 4, 5, 6, 7, 8, 9, 11, 13])
     const mid = path(distance)
-    const left = mid - trailWidth(distance, -1) * taper
-    const right = mid + trailWidth(distance, 1) * taper
-    const point = (u, y = .063) => ground(lerp(left, right, u), distance, y)
+    const width = extent(distance)
+    const left = mid - trailWidth(distance, -1, width) * taper
+    const right = mid + trailWidth(distance, 1, width) * taper
+    const point = u => ground(lerp(left, right, u), distance, .063)
     const sun = sunlight(distance)
-    const fleck = .5 + .5 * Math.cos(7.4 * distance)
-    const wash = 1 + .04 * Math.sin(1.91 * distance) + .023 * Math.cos(3.52 * distance)
-    const worn = tint('#f4cb90', wash)
-    blend(worn, '#f3bc78', smoothBand(distance, 57, 62, 70, 79))
+    const fleck = .5 + .5 * cos(7.4 * distance)
+    const wash = 1 + .04 * sin(1.91 * distance) + .023 * cos(3.52 * distance)
+    const worn = tint(0xf4cb90, wash)
+    blend(worn, 0xf3bc78, smoothBand(distance, 57, 62, 70, 79))
     const dawn = 1 - smooth(distance, 4, 11)
-    blend(worn, '#ffdfa0', .33 * dawn)
-    const side = sign => tint('#eebc7a', wash - sign * (.052 * sun + .046 * Math.sin(distance * 2.4))
-      - dawn * (.056 + .037 * Math.cos(4.1 * distance + sign)))
-    const lip = sign => tint('#f6d398', .94 + fleck * .09 - sign * sun * .11)
-    const edge = tint('#dba166', wash + fleck * .06)
-    const underside = tint('#7f462e')
-    const cut = sign => tint('#bc7443', .91 - sign * sun * .25)
+    blend(worn, 0xffdfa0, .33 * dawn)
+    const side = sign => tint(0xeebc7a, wash - sign * (.052 * sun + .046 * sin(distance * 2.4))
+      - dawn * (.056 + .037 * cos(4.1 * distance + sign)))
+    const underside = tint(0x7f462e)
+    const cut = sign => tint(0xbc7443, .91 - sign * sun * .25)
     // At this low viewing angle the narrow contact line would flicker
     // between shadow texels. Feather it into the adjacent grass instead.
     const verge = (x, sign) => {
-      const shade = Math.max(0, sign * sun)
+      const shade = max(0, sign * sun)
       const outer = x + sign * (.034 + .068 * shade) * taper
-      const contact = blend(meadow(x, distance, surfaceAt), '#1d3132', .33 + .28 * shade)
+      const contact = blend(meadow(x, distance, surfaceAt), 0x1d3132, .33 + .28 * shade)
       const base = x => [x, surfaceAt(x, distance) + .004, -distance]
-      return { foot: base(x), rim: base(outer), contact, grass: meadow(outer, distance, surfaceAt) }
+      // Scuff the inside of the fold without moving the grass contact.
+      const scuff = clearOfBridges(distance) && !waterAt(outer, distance) ? wear() ** 3 : 0
+      const inset = .016 + .031 * scuff
+      const lip = tint(0xf6d398, .94 + fleck * .09 - sign * sun * .11 - .16 * scuff)
+      const edge = tint(0xdba166, wash + fleck * .06 - .13 * scuff)
+      return { foot: base(x), rim: base(outer), contact, grass: meadow(outer, distance, surfaceAt), inset, lip, edge }
     }
     const a = verge(left, -1)
     const b = verge(right, 1)
     trail(section(mid, distance), [
-      a.rim, a.foot, a.foot, point(0), point(0), point(.016), point(.15 + .041 * Math.sin(distance * 3)),
-      point(.49 + .07 * Math.sin(distance)), point(.86 + .043 * Math.cos(distance * 3)),
-      point(.984), point(1), point(1), b.foot, b.foot, b.rim
-    ], [a.grass, a.contact, underside, cut(-1), lip(-1), edge, side(-1), worn, side(1), edge,
-      lip(1), cut(1), underside, b.contact, b.grass])
+      a.rim, a.foot, a.foot, point(0), point(0), point(a.inset), point(.15 + .041 * sin(distance * 3)),
+      point(.49 + .07 * sin(distance)), point(.86 + .043 * cos(distance * 3)),
+      point(1 - b.inset), point(1), point(1), b.foot, b.foot, b.rim
+    ], [a.grass, a.contact, underside, cut(-1), a.lip, a.edge, side(-1), worn, side(1), b.edge,
+      b.lip, cut(1), underside, b.contact, b.grass])
   }
 
   for (let mark = -50; mark < end * 3 + 4; mark++) {
@@ -334,7 +323,25 @@ export function buildTerrain() {
   const finish = end + 8 / 6
   for (let i = 0; i <= 8; i++) {
     const angle = Math.PI * i / 16
-    trailRow(finish + .72 * Math.sin(angle), Math.cos(angle))
+    trailRow(finish + .72 * sin(angle), cos(angle))
+  }
+
+  // Set a few chips into the dry shoulders. A folded front catches the
+  // light at walking height without casting pinprick shadows on the path.
+  const gravel = seeded(14269)
+  for (let d = -3.35; d < end; d += .86 + gravel() * 2.24) {
+    if (!clearOfBridges(d)) continue
+    const sign = gravel() < .5 ? -1 : 1
+    const offset = trailWidth(d, sign, extent(d)) * (.64 + .2 * gravel())
+    const east = path(d) + sign * offset
+    if (offset < .47 || waterAt(east, d)) continue
+    const size = .033 + .034 * gravel()
+    const chip = (x, z, h = 0) => ground(east + sign * x * size, d + z * size, .067 + h * size)
+    const a = chip(-1, -.11), b = chip(.26, -.58), c = chip(1, .16), ridge = chip(.31, -.16, .21)
+    face(0xc58d56, a, b, ridge)
+    face(0xd9a36a, b, c, ridge)
+    face(gravel() < .4 ? 0xffdc9c : 0xe3bb87, ridge, c, chip(.55, .54), chip(-.65, .51), a)
+    if (gravel() < .64) oval(east - sign * size * 1.68, d + size * .8, size * .43, size * .32, 0xd9a36a, .067, 4)
   }
   for (const part of sections.values()) {
     part.firstCaster = part.count
@@ -342,54 +349,57 @@ export function buildTerrain() {
   }
 
   function oval(east, distance, radius, depth, color, lift, sides = 10, draw = face) {
-    draw(color, ...Array.from({ length: sides }, (_, i) => {
-      const a = i * TAU / sides
-      return ground(east + radius * Math.cos(a), distance + depth * Math.sin(a), lift)
-    }))
+    draw(color, ...circle(sides, a => ground(east + radius * cos(a), distance + depth * sin(a), lift)))
   }
 
   function post(east, distance, radius, height, color) {
+    const sun = sunlight(distance)
+    const point = (angle, lift) => ground(east + radius * sin(angle), distance + radius * cos(angle), lift)
     for (let mark = 0; mark < 6; mark++) {
-      const point = (angle, lift) => ground(east + radius * Math.sin(angle), distance + radius * Math.cos(angle), lift)
       const start = mark * TAU / 6
       const stop = (mark + 1) * TAU / 6
-      const strength = .84 - .32 * Math.sin(start + Math.PI / 6) * sunlight(distance)
+      const strength = .84 - .32 * sin(start + Math.PI / 6) * sun
       const foot = tint(color, strength * .44)
       const edge = tint(color, strength * 1.31)
       face([foot, foot, edge, edge], point(start, -.06), point(stop, -.06), point(stop, height), point(start, height))
     }
   }
 
+  // Keep the trees framing the falls and the railway outside the mill grove.
+  const millGrove = (east, distance) => between(distance, 41, 49) && between(east - forest, -4.75, 9.5)
+
   function pine(east, distance, size, forest = false) {
     if (waterAt(east, distance)) return
-    const origin = heightAt(east, distance)
     for (let sample = distance; sample <= distance + 13; sample += .5) {
       const sightline = path(sample) - (sample - distance) * Math.tan(cameraBearing(sample / length))
-      if (Math.abs(east - sightline) < 2.05 + size * .28) return
+      if (abs(east - sightline) < 2.05 + size * .28) return
     }
-    for (let stop = 0; stop < 7; stop++) {
-      const depth = distance - stop * length + 9
+    const origin = heightAt(east, distance)
+    for (let stop = 0; stop < end; stop += length) {
+      const depth = distance - stop + 9
       if (depth < 1 || depth > 44) continue
-      const angle = Math.abs(east - path(stop * length)) / depth
+      const angle = abs(east - path(stop)) / depth
       const limit = forest && angle > .54 ? .215 : angle < .33 ? .049 : angle < .54 ? .09 : .20
-      size = Math.min(size, slope(stop * length) + 1.64 + depth * limit - origin)
+      size = min(size, slope(stop) + 1.64 + depth * limit - origin)
     }
     if (size < .83) return
+    // Break up the straight line left by the sightline cap, always below it.
+    if (millGrove(east, distance)) size *= .89 + .11 * cos(2.8 * east - 4 * distance)
     foldedTree(east, distance, size)
   }
 
   function scrubOak(east, distance, size, paper) {
     const level = surfaceAt(east, distance)
-    const near = Math.abs(east - path(distance)) < 7
+    const near = abs(east - path(distance)) < 7
     const angle = .29 + .66 * paper[1]
-    const cos = Math.cos(angle), sin = Math.sin(angle)
-    const point = (x, y, z) => [east - size * (x * cos + z * sin),
-      level + size * y, -distance + size * (z * cos - x * sin)]
-    oval(east, distance, size * .31, size * .21, '#62773e', .014, 6)
+    const c = cos(angle), s = sin(angle)
+    const point = (x, y, z) => [east - size * (x * c + z * s),
+      level + size * y, -distance + size * (z * c - x * s)]
+    oval(east, distance, size * .31, size * .21, 0x62773e, .014, 6)
 
     // Pin the splayed roots to the sloping pasture. Each bough bends out
     // from the low fork and turns up through a separate fan of leaves.
-    const bark = tint('#62372c'), light = tint('#894c31')
+    const bark = tint(0x62372c), light = tint(0x894c31)
     const bend = (paper[2] - .5) * .19
     const foot = (x, z) => {
       const p = point(x, 0, z)
@@ -422,28 +432,27 @@ export function buildTerrain() {
 
     // Alternate low and high cuts across the distant fans. Only the oak
     // by the trail needs a second fold at the shoulder and small leaf tips.
-    const green = paper[0] < .45 ? '#6b8b3d' : '#527d42'
-    const shadow = tint('#234837')
+    const green = paper[0] < .45 ? 0x6b8b3d : 0x527d42
+    const shadow = tint(0x234837)
     function crown(n, x, y, z, width, height, lift) {
       const phase = paper[6 + n] * TAU
-      const p = (a, r, v) => point(x + width * r * Math.cos(a),
-        y + height * v + lift * r * Math.cos(a), z + .89 * width * r * Math.sin(a))
+      const p = (a, r, v) => point(x + width * r * cos(a),
+        y + height * v + lift * r * cos(a), z + .89 * width * r * sin(a))
       const crest = p(phase, .23, 1), heel = p(phase + 2, .18, -.92)
-      const ring = []
-      for (let i = 0; i < 6; i++) {
-        const a = phase + i * TAU / 6
+      const ring = circle(6, (angle, i) => {
+        const a = phase + angle
         const cut = paper[11 + 4 * n + i]
         const high = near ? 0 : i % 2
         const edge = p(a, .82 + cut * .32 - .12 * high, -.46 + cut * .56 + .69 * high)
-        const shoulder = near && p(a + .21, .63 + .21 * cut, .52 + .22 * Math.sin(3 * a))
-        ring.push({ a, cut, edge, shoulder })
-      }
+        const shoulder = near && p(a + .21, .63 + .21 * cut, .52 + .22 * sin(3 * a))
+        return { a, cut, edge, shoulder }
+      })
       for (let i = 0; i < 6; i++) {
         const { a, cut, edge, shoulder } = ring[i], next = ring[(i + 1) % 6]
-        const glow = .75 + .47 * cut + .18 * Math.cos(a + .3)
-        const glint = tint(n === 1 || n === 3 ? '#829845' : '#a8b34b', glow)
+        const glow = .75 + .47 * cut + .18 * cos(a + .3)
+        const glint = tint(n === 1 || n === 3 ? 0x829845 : 0xa8b34b, glow)
         const middle = tint(green, glow)
-        const shade = tint('#315f3b', glow)
+        const shade = tint(0x315f3b, glow)
         face([shadow, near ? shade : middle, shade], heel, edge, next.edge)
         if (!near) {
           face([i % 2 ? glint : shade, middle, glint], edge, next.edge, crest)
@@ -452,7 +461,7 @@ export function buildTerrain() {
         face([shade, middle, middle], edge, next.edge, shoulder)
         face([middle, tint(green, glow * 1.37), glint], next.edge, next.shoulder, shoulder)
         face(glint, shoulder, next.shoulder, crest)
-        if (i % 2 && Math.sin(a) > -.3) {
+        if (i % 2 && sin(a) > -.3) {
           const leaf = p(a + .28, .966 + .238 * cut, .32 + cut * .29)
           face(middle, edge, p(a + .079, .87, .161), leaf)
           face(glint, edge, p(a + .38, .91, .018), leaf)
@@ -460,7 +469,7 @@ export function buildTerrain() {
       }
     }
 
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const rise = .129 * paper[4 + side]
       const reach = .368 + .077 * paper[58 + side]
       const joint = (x, y, z) => point(x * side, y + rise, z * side)
@@ -481,31 +490,22 @@ export function buildTerrain() {
     }
   }
 
+  // Leave a clearing for the trail sign and the railway.
+  const clearings = [[0, path(0), 1, -7], [3 * length, forest, -1, -5]]
   function foldedTree(east, distance, size) {
-    // Clear the trail sign and the railway, then plant the two slopes
-    // behind the exposed strata.
-    for (const [stop, side] of [[0, 1], [3, -1]]) {
-      const depth = distance - stop * length
-      const offset = side * (east - path(stop * length))
-      if (between(depth, stop === 3 ? -5 : -7, 2.7) && between(offset, .3, 5.6)) {
-        east = path(stop * length) + side * (6 + .3 * offset)
-      }
+    for (const [stop, mid, side, start] of clearings) {
+      const offset = side * (east - mid)
+      if (between(distance - stop, start, 2.7) && between(offset, .3, 5.6)) east = mid + side * (6 + .3 * offset)
     }
-    if (between(distance, 56, 58) && between(east, -13, -11)) {
-      distance += 2.8
-      east -= 2.55
-    } else if (between(distance, 58, 62) && between(east, -11, -9)) {
-      east -= 3.5
-    }
+    if (between(distance, 58, 62) && between(east, -11, -9)) east -= 3.5
     const autumn = between(distance, 49, 72)
     if (between(distance, 68, 70) && between(east, -4.4, -.3)) {
       const lakesideTree = east > -1.1
       distance += lakesideTree ? 4.26 : 2.26
       east += lakesideTree ? -.75 : .7
     }
-    const origin = heightAt(east, distance)
     const amber = autumn && random() > .47
-    const green = choose(amber ? ['#e88c2e', '#de562f', '#ffc342'] : ['#196349', '#29754c', '#397f47', '#26745b', '#51883b'])
+    const green = choose(amber ? [0xe88c2e, 0xde562f, 0xffc342] : [0x196349, 0x29754c, 0x397f47, 0x26745b, 0x51883b])
     // Reserve the original four sets of sixteen draws, even on the far bank.
     const paper = Array.from({ length: 64 }, random)
     if (between(distance, 6, 23) && east > 12) {
@@ -514,9 +514,10 @@ export function buildTerrain() {
       if (between(distance, 9, 14) || (east < 15 && distance < 17)) return
       return scrubOak(east, distance, size * .56, paper)
     }
-    oval(east, distance, size * .18, size * .145, '#4c713a', .018)
-    const hem = .184 + .039 * Math.min(...paper.slice(0, 16))
-    const near = size > 1.55 && Math.abs(east - path(distance)) < 10
+    const origin = heightAt(east, distance)
+    oval(east, distance, size * .18, size * .145, 0x4c713a, .018)
+    const hem = .184 + .039 * min(...paper.slice(0, 16))
+    const near = size > 1.55 && abs(east - path(distance)) < 10
     const sun = sunlight(distance)
     const part = section(east, distance)
     const fold = (ink, ...points) => paint(part, ink, points)
@@ -524,21 +525,21 @@ export function buildTerrain() {
     // Taper the trunk above the six original ground contacts.
     const bark = (angle, top) => {
       const radius = size * (top ? .012 : .053)
-      const x = east + radius * Math.sin(angle)
-      const z = distance + radius * Math.cos(angle)
+      const x = east + radius * sin(angle)
+      const z = distance + radius * cos(angle)
       return top ? [x, origin + size * .56, -z] : ground(x, z, -.06)
     }
     for (let i = 0; i < 6; i++) {
       const a = i * TAU / 6
       const b = (i + 1) * TAU / 6
-      const color = tint(i % 2 ? '#8f512d' : '#77402b', .91 - .38 * Math.sin((a + b) / 2) * sun)
+      const color = tint(i % 2 ? 0x8f512d : 0x77402b, .91 - .38 * sin((a + b) / 2) * sun)
       const left = bark(a, false)
       const right = bark(b, false)
       const top = bark(a, true)
       if (near && i > 0 && i < 5) {
         const slit = left.map((v, c) => lerp(v, right[c], .15 + .17 * paper[i]))
         fold(color, top, bark(b, true), right, slit)
-        fold(i % 2 ? '#693d29' : '#ab6731', top, slit, left)
+        fold(i % 2 ? 0x693d29 : 0xab6731, top, slit, left)
       } else fold(color, top, bark(b, true), right, left)
     }
 
@@ -550,6 +551,8 @@ export function buildTerrain() {
     }
     const lean = (paper[4] - .5) * .053
     const sweep = .029 + paper[3] * .036
+    // Broader, lighter crowns alternate with narrow spruce in the shade.
+    const growth = millGrove(east, distance) ? sin(5.4 * east + 2.3 * distance) : 0
     const counts = near ? [8, 7, 6, 6, 5] : [4, 5, 5, 4, 4]
     let at = 0
     for (let tier = 0; tier < counts.length; tier++) {
@@ -557,12 +560,12 @@ export function buildTerrain() {
       const step = TAU / count
       const phase = tier ? paper[60 - tier] * step : 0
       const t = tier / (counts.length - 1)
-      const width = (1 - t * (.17 + .11 * paper[5] + .36 * t)) * .285 / 1.19
+      const width = (1 - t * (.17 + .11 * paper[5] + .36 * t)) * .285 / 1.19 * (1 + .08 * growth)
       const bottom = tier ? .18 + t * .54 + .037 * (paper[tier] - .5) : hem
       const point = (angle, radius, h) => [
-        east + size * (width * radius * Math.sin(angle) + (tier ? lean * h * h : 0)),
+        east + size * (width * radius * sin(angle) + (tier ? lean * h * h : 0)),
         origin + size * h,
-        -distance + size * width * radius * Math.cos(angle)
+        -distance + size * width * radius * cos(angle)
       ]
       const stem = point(0, 0, t === 1 ? 1.005 : bottom + .293)
       const join = i => point(phase + (i - .5) * step, .61, bottom + .057 + .03 * paper[47 + i])
@@ -575,19 +578,19 @@ export function buildTerrain() {
         const angle = phase + step * (i + (fixed ? 0 : (a - .5) * .29))
         const reach = fixed ? 1 : .825 + .175 * a
         const low = bottom + (tier || i ? b * .063 : 0)
-        const detailed = near && Math.cos(angle + .34) > -.2
+        const detailed = near && cos(angle + .34) > -.2
         const tip = point(angle, reach, low + (detailed ? sweep : 0))
         const right = join((i + 1) % count)
-        const side = .69 + .49 * t - .37 * Math.sin(angle) * sun + .11 * a
-        const shadow = blend(tint(green, side * .81), amber ? '#903031' : '#123957', .23)
-        const light = blend(tint(green, side * 1.27), amber ? '#ffc554' : '#a2bd4c', .016 + .067 * Math.max(0, side - .63))
+        const side = .69 + .49 * t - .37 * sin(angle) * sun + .11 * a + .15 * growth
+        const shadow = blend(tint(green, side * .81), amber ? 0x903031 : 0x123957, .23)
+        const light = blend(tint(green, side * 1.27), amber ? 0xffc554 : 0xa2bd4c, .016 + .067 * max(0, side - .63))
 
         // Only the near, trail-facing boughs need the second snip and turned lip.
         if (detailed) {
           const ridge = point(angle - .044, reach * .58, low + .104)
           const cut = point(angle + .09 * step, reach * .71, low + .068)
           const spur = point(angle + .237 * step, reach * .889, low)
-          const edge = blend(tint(green, side * 1.27), amber ? '#ffd983' : '#c7be58', .23)
+          const edge = blend(tint(green, side * 1.27), amber ? 0xffd983 : 0xc7be58, .23)
           let corner = left
           if (a > .44) {
             corner = point(angle - .11 * step, reach * .73, low + .073)
@@ -596,8 +599,8 @@ export function buildTerrain() {
           } else tuck(shadow, ridge, tip, left, stem)
           fold(edge, ridge, tip, cut)
           tuck(light, ridge, cut, spur, right, stem)
-          if (Math.cos(angle) > .08) {
-            const rim = tint(amber ? '#ffc272' : '#c6af62', side * .68)
+          if (cos(angle) > .08) {
+            const rim = tint(amber ? 0xffc272 : 0xc6af62, side * .68)
             fold(rim, tip, cut, [tip[0], tip[1] - size * .0065, tip[2]], corner)
           }
         } else {
@@ -614,7 +617,7 @@ export function buildTerrain() {
     // Keep the approach to the hall open at both camera widths.
     const along = (campus - east + distance - length) * Math.SQRT1_2
     const behind = (east - campus + distance - length) * Math.SQRT1_2
-    if (Math.abs(along) < 5.85 && between(behind, -1.38, 3.2)) {
+    if (abs(along) < 5.85 && between(behind, -1.38, 3.2)) {
       const shift = (behind + 1.62 + size) * Math.SQRT1_2
       east -= shift
       distance -= shift
@@ -623,40 +626,38 @@ export function buildTerrain() {
     if (size > 1 && distance < 72 && (distance > 63 || east > path(distance))) size *= .4
     if (size > 1 && distance >= 72) size *= .68
     const slab = size > 1
-    const shade = choose(slab ? ['#bd8b69', '#ad816a', '#b67655'] : ['#b7a18b', '#a09577', '#827c68'])
+    const shade = choose(slab ? [0xbd8b69, 0xad816a, 0xb67655] : [0xb7a18b, 0xa09577, 0x827c68])
     // Leave the valley behind the train open, keeping the other stones seeded.
     if (size > .62 && between(distance, 57, 63) && east < path(distance)) {
       for (let i = 0; i < 6; i++) random()
       return
     }
     const level = surfaceAt(east, distance)
+    const sun = sunlight(distance)
     if (!waterAt(east, distance) && distance < end) {
-      oval(east + size * .06 * sunlight(distance), distance - size * .05, size, size * .75,
-        between(distance, 55, 77) ? '#9d8649' : '#587734', .013, 8)
+      oval(east + size * .06 * sun, distance - size * .05, size, size * .75,
+        between(distance, 55, 77) ? 0x9d8649 : 0x587734, .013, 8)
     }
     const rim = []
-    const cap = []
-    for (let mark = 0; mark < 6; mark++) {
-      const theta = TAU * mark / 6
-      const across = size * Math.cos(theta)
-      const front = size * Math.sin(theta) * .79
+    const cap = circle(6, theta => {
+      const across = size * cos(theta)
+      const front = size * sin(theta) * .79
       rim.push([east + across, surfaceAt(east + across, distance - front) - size * .25, -distance + front])
-      cap.push([east + across * .72 - size * .13, level + size * (.54 + .21 * random()), -distance + front * .67])
-    }
-    const sun = sunlight(distance)
-    face(cap.map((_, i) => tint(shade, 1.28 - .24 * sun * Math.cos(i * TAU / 6))), ...cap)
+      return [east + across * .72 - size * .13, level + size * (.54 + .21 * random()), -distance + front * .67]
+    })
+    face(circle(6, theta => tint(shade, 1.28 - .24 * sun * cos(theta))), ...cap)
     for (let mark = 0; mark < 6; mark++) {
       const next = (mark + 1) % 6
-      const light = .78 - .26 * Math.cos((mark + .5) * TAU / 6) * sun + .08 * Math.sin(mark)
+      const light = .78 - .26 * cos((mark + .5) * TAU / 6) * sun + .08 * sin(mark)
       if (!slab) {
-        const foot = blend(tint(shade, light * .45), '#374452', .3)
+        const foot = blend(tint(shade, light * .45), 0x374452, .3)
         const edge = tint(shade, light * 1.17)
-        face([foot, foot, edge, edge], rim[mark], rim[next], cap[next], cap[mark])
+        face([foot, foot, edge, edge], ...facet(rim, cap, mark, next))
         continue
       }
       const layer = (index, amount) => rim[index].map((value, axis) => lerp(value, cap[index][axis], amount))
       let bottom = 0
-      for (const [top, color] of [[.48, shade], [.52, '#e9ae78'], [.56, '#7d513a'], [.89, shade], [.92, '#e6bf91'], [1, '#cea37d']]) {
+      for (const [top, color] of [[.48, shade], [.52, 0xe9ae78], [.56, 0x7d513a], [.89, shade], [.92, 0xe6bf91], [1, 0xcea37d]]) {
         face(tint(color, light), layer(mark, bottom), layer(next, bottom), layer(next, top), layer(mark, top))
         bottom = top
       }
@@ -665,7 +666,6 @@ export function buildTerrain() {
 
   function bloom(east, distance, size) {
     if (waterAt(east, distance)) return
-    const base = surfaceAt(east, distance)
     const turn = random() // Keep the original draw even where a cutout clears the bed.
     if (between(distance, 57.8, 63.1) && between(east, -10.5, -7)) return
     // Clear the bases of the cutouts without disturbing the seeded flower beds.
@@ -673,38 +673,37 @@ export function buildTerrain() {
     const inBed = (from, to, left, right) => between(distance, from, to) && between(side, left, right)
     if (inBed(-2.55, .26, -3.32, -.7)) {
       if (distance > -1.14) return
-      size = Math.min(size, .28)
+      size = min(size, .28)
     }
     if (inBed(-.5, 1.8, 1, 2.9)) size *= .52
-    if (inBed(70, 76.6, -2.9, -.68) || inBed(106, 109, .7, 2.16)
-      || inBed(34.5, 38.5, .65, 3.18) || inBed(53.4, 57.6, -3.7, -.4)) return
-    if (inBed(34, 38, 0, 3.5) || inBed(52, 56, -3.8, 0) || inBed(70, 74, 0, 3.8)) size *= .48
-    if (inBed(106, 111.6, -3.1, 0)) return
+    if (inBed(34.5, 38.5, .65, 3.18) || inBed(53.4, 57.6, -3.7, -.4)
+      || inBed(106, 109, .7, 2.16) || inBed(106, 111.6, -3.1, 0)) return
+    if (inBed(34, 38, 0, 3.5) || inBed(52, 56, -3.8, 0)) size *= .48
     // Leave an opening in the near flower bed for the side view of campus.
     const front = (campus - east + length - distance) * Math.SQRT1_2
-    const acrossTrail = Math.abs(campus - east - length + distance) * Math.SQRT1_2
+    const acrossTrail = abs(campus - east - length + distance) * Math.SQRT1_2
     if (between(front, -3.07, 0) && acrossTrail < 3.84) return
     if (between(front, 0, 6) && acrossTrail < 5.7) {
       if (acrossTrail < 1.13 || front < 1.52) return
       size *= .54
     }
     // Let nearby stems share a species, with softer boundaries between patches.
-    const drift = Math.sin(east * 1.11 + distance * .83)
-      + .67 * Math.cos(distance * 1.31 - east * .64) + .34 * (turn - .5)
+    const drift = sin(east * 1.11 + distance * .83)
+      + .67 * cos(distance * 1.31 - east * .64) + .34 * (turn - .5)
     // Blue camas, coral poppies, cream saxifrage and golden poppies.
-    const [count, sun, shade, throat] = drift < -1.22 ? [6, '#bfc8ff', '#7874bb', '#4f527e']
-      : drift < -.42 ? [4, '#ff7845', '#db3b2d', '#962f2d']
-      : drift < .54 ? [5, '#fffde1', '#f0d2aa', '#c78345']
-      : [4, '#ffda53', '#fc9023', '#ae3b1d']
+    const [count, sun, shade, throat] = drift < -1.22 ? [6, 0xbfc8ff, 0x7874bb, 0x4f527e]
+      : drift < -.42 ? [4, 0xff7845, 0xdb3b2d, 0x962f2d]
+      : drift < .54 ? [5, 0xfffde1, 0xf0d2aa, 0xc78345]
+      : [4, 0xffda53, 0xfc9023, 0xae3b1d]
     const camas = count === 6
     const poppy = count === 4
-    const nod = Math.sin(east * 7 + distance + turn * 8)
+    const nod = sin(east * 7 + distance + turn * 8)
+    const base = surfaceAt(east, distance)
     const yaw = campusAngle * smoothBand(distance, 8, 15, 27, 35)
-    const cos = Math.cos(yaw)
-    const sin = Math.sin(yaw)
+    const c = cos(yaw), s = sin(yaw)
     const point = (across, up, depth = 0) => [
-      east + (across * cos - depth * sin) * size, base + up * size,
-      -distance + (across * sin + depth * cos) * size
+      east + (across * c - depth * s) * size, base + up * size,
+      -distance + (across * s + depth * c) * size
     ]
 
     // Share the root of each fold, duplicating the crease for its two paper tones.
@@ -712,16 +711,16 @@ export function buildTerrain() {
     const light = sunlight(distance)
     const pin = (color, p) => paint(part, color, [p])
 
-    paint(part, '#345c35', [point(-.036, -.015), point(.036, -.015), point(.019, 1), point(-.019, 1)])
-    for (const sign of [-1, 1]) {
+    paint(part, 0x345c35, [point(-.036, -.015), point(.036, -.015), point(.019, 1), point(-.019, 1)])
+    for (const sign of sides) {
       // Keep the sun-facing poppy leaf at the original spread.
       const width = poppy && sign * light < 0 ? sign * .47 : sign * (camas ? .283 : .39) + .074 * nod
       const joint = camas ? .04 : .165 - .128 * sign * nod
-      const rise = (camas ? .596 : .384) + .136 * sign * Math.cos(turn * 8)
-      const tip = point(width, joint + rise, .06 * sign * (1 - Math.abs(nod)))
-      const stalk = pin('#224e36', point(0, joint))
-      triangle(part, stalk, pin('#387340', point(width * .68, joint + rise * .36, .034)), pin('#5d9237', tip))
-      triangle(part, stalk, pin('#a9c54d', tip), pin('#63953d', point(width * .30, joint + rise * .81, -.082)))
+      const rise = (camas ? .596 : .384) + .136 * sign * cos(turn * 8)
+      const tip = point(width, joint + rise, .06 * sign * (1 - abs(nod)))
+      const stalk = pin(0x224e36, point(0, joint))
+      triangle(part, stalk, pin(0x387340, point(width * .68, joint + rise * .36, .034)), pin(0x5d9237, tip))
+      triangle(part, stalk, pin(0xa9c54d, tip), pin(0x63953d, point(width * .30, joint + rise * .81, -.082)))
     }
 
     // Shape the cut edges in flower coordinates, then fit the crown to its original height.
@@ -731,13 +730,13 @@ export function buildTerrain() {
     let top = 0
     for (let i = 0; i < count; i++) {
       const angle = (i + turn) * step
-      const reach = .354 + .025 * Math.sin(i * 4 + east + turn * 19)
-      const cup = (poppy ? .113 : .065) + .032 * Math.cos(angle * 3 + distance)
+      const reach = .354 + .025 * sin(i * 4 + east + turn * 19)
+      const cup = (poppy ? .113 : .065) + .032 * cos(angle * 3 + distance)
       const cut = (offset, radius, lift) => {
         const a = angle + offset * step
-        const v = Math.cos(a) * reach * radius + (poppy ? .31 : .11) * lift
-        top = Math.max(top, v)
-        return [Math.sin(a) * reach * radius, v, lift]
+        const v = cos(a) * reach * radius + (poppy ? .31 : .11) * lift
+        top = max(top, v)
+        return [sin(a) * reach * radius, v, lift]
       }
       const left = cut(-.515, poppy ? .53 : .622, cup * .75)
       const lip = (poppy || count === 5 && size > .25) && cut(-.26, .916, cup)
@@ -747,13 +746,13 @@ export function buildTerrain() {
       petals.push({ angle, left, lip, ridge, rim, right })
     }
     // The old top edge was cut at +/- .23 radians on a radius of .41.
-    const height = .41 * Math.cos(.23) / top
+    const height = .41 * cos(.23) / top
     const head = ([x, y, z]) => point(x, 1 + y * height, z - y * pitch + x * .089 * nod)
     const root = pin(throat, point(0, 1))
     const pollen = []
     for (const { angle, left, lip, ridge, rim, right } of petals) {
-      const glow = 1.04 + .18 * (Math.cos(angle) - light * Math.sin(angle))
-      const leftLit = Math.sin(angle) + light * Math.cos(angle) < 0
+      const glow = 1.04 + .18 * (cos(angle) - light * sin(angle))
+      const leftLit = sin(angle) + light * cos(angle) < 0
       const wing = (hue, shoulder, edge) => {
         const paper = tint(hue, glow)
         const a = pin(paper, head(shoulder))
@@ -766,7 +765,7 @@ export function buildTerrain() {
       // Pin the lower edge of the yellow centre to a crease and lift the lit edge.
       const [x, y, z] = ridge
       const high = y > 0
-      const gold = tint(high ? '#ffdb59' : '#913517', glow)
+      const gold = tint(high ? 0xffdb59 : 0x913517, glow)
       pollen.push(pin(gold, head([x * .32, y * .32, z * .32 + (high ? .056 : 0)])))
     }
     for (let i = 2; i < pollen.length; i++) triangle(part, pollen[0], pollen[i - 1], pollen[i])
@@ -778,7 +777,7 @@ export function buildTerrain() {
     const across = east - forest
     if (across < 1.6 || across > 5.3) return distance
     const bend = 41.5 - 1.35 * across
-    if (Math.abs(distance - bend) > 1.6) return distance
+    if (abs(distance - bend) > 1.6) return distance
     return distance < bend ? distance - 2 : distance + 2
   }
 
@@ -790,19 +789,19 @@ export function buildTerrain() {
       east = lakeside - 3.5 - .45 * (lakeside - 1.4 - east)
     }
     if (waterAt(east, distance)) return
-    const lateral = Math.abs(east - path(distance))
+    const lateral = abs(east - path(distance))
     const width = extent(distance)
     if (lateral < width) {
       if (deckHeight(distance)) return
-      const size = .018 + random() * .06
-      const pebble = choose(['#d8a56a', '#ffe0a2', '#dfb374'])
-      if (between(lateral, .27, width * .77)) oval(east, distance, size * .76, size * .51, pebble, .07, 5)
+      // Keep the two old pebble draws so the bordering meadow stays put.
+      random()
+      random()
     } else if (sample % 6 === 0) {
       bloom(east, distance, random() * .25 + .16)
     } else if (sample % 13 === 0) {
       stone(east, distance, .11 + random() * .28)
     } else {
-      const grass = choose(['#96b641', '#c1d756', '#80ab38'])
+      const grass = choose([0x96b641, 0xc1d756, 0x80ab38])
       // Leave the walk to Foster clear as the hall shifts across narrower screens.
       // Keep the three blade draws so the rest of the meadow stays in place.
       const along = (campus - east + distance - length) * Math.SQRT1_2
@@ -812,12 +811,12 @@ export function buildTerrain() {
         return
       }
       const base = surfaceAt(east, distance)
-      const lean = .038 * Math.sin(east * 3 + distance * .4)
-      const root = tint('#49652d')
+      const lean = .038 * sin(east * 3 + distance * .4)
+      const root = tint(0x49652d)
       const sun = sunlight(distance)
       const gold = .65 * smoothBand(distance, 55, 64, 73, 83)
       for (let blade = -1; blade <= 1; blade++) {
-        const tip = blend(tint(grass, 1 - blade * sun * .31), '#f1c55c', gold)
+        const tip = blend(tint(grass, 1 - blade * sun * .31), 0xf1c55c, gold)
         face([root, root, tip], [east - .035, base - .009, -distance], [east + .035, base - .009, -distance],
           [east + blade * .108 + lean, base + .05 + random() * .13, -distance + blade * .034])
       }
@@ -830,10 +829,10 @@ export function buildTerrain() {
   for (const [order, seed] of groves.entries()) {
     random = seeded(seed)
     const distance = order * length
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       scatterAlong(4, distance + 1.6, 4.9, depth => {
         const east = path(distance) + side * (5.75 + random() * 3.8)
-        if (Math.abs(east - path(depth)) > 3.8) pine(east, depth, 2.1 + random() * 2.2)
+        if (abs(east - path(depth)) > 3.8) pine(east, depth, 2.1 + random() * 2.2)
       })
       scatterAlong(8, distance + 6, 10, depth => {
         const east = path(depth) + side * (4.2 + random() * 7.7)
@@ -852,7 +851,7 @@ export function buildTerrain() {
   placeAll(pine, [[-.7, .6, 3.44], [9.8, .8, 4.06], [9, 3.4, 3], [-2.2, 3.8, 2.51], [5.3, 10, 2.41]])
   for (let mark = 0; mark < 25; mark++) {
     const offset = (mark - 12) * .42
-    if (Math.abs(offset) > 1.3) stone(path(end) + offset, end + 2.8 - .17 * Math.abs(offset), .28 + random() * .4)
+    if (abs(offset) > 1.3) stone(summitEast + offset, end + 2.8 - .17 * abs(offset), .28 + random() * .4)
   }
 
   for (const stream of streams) {
@@ -870,31 +869,31 @@ export function buildTerrain() {
       const level = slope(d)
       const bank = (u, y = .093) => [edge + span * u, level + y, -d]
       const lip = lake ? .14 : .21
-      const near = lip + .028 * Math.sin(1.24 * d) + .014 * Math.cos(2.7 * d)
-      const far = 1 - lip + .038 * Math.cos(1.46 * d) - .012 * Math.sin(2.1 * d)
-      const swell = 1 + .077 * Math.sin(d * 1.82) + .045 * Math.cos(d * 4.71)
-      const shoal = tint('#63c6c0', swell)
-      const current = tint('#288fa8', swell)
-      const deep = tint(lake ? '#1c7598' : '#2186a2', swell)
-      const centre = tint(lake ? '#1d678a' : '#217398', 2 - swell)
-      const reflection = tint('#2f99ae', swell)
-      if (lake) blend(reflection, '#ffd288', .072 + .03 * Math.sin(d * 5.23 + Math.sin(d * 1.71)))
+      const near = lip + .028 * sin(1.24 * d) + .014 * cos(2.7 * d)
+      const far = 1 - lip + .038 * cos(1.46 * d) - .012 * sin(2.1 * d)
+      const swell = 1 + .077 * sin(d * 1.82) + .045 * cos(d * 4.71)
+      const shoal = tint(0x63c6c0, swell)
+      const current = tint(0x288fa8, swell)
+      const deep = tint(lake ? 0x1c7598 : 0x2186a2, swell)
+      const centre = tint(lake ? 0x1d678a : 0x217398, 2 - swell)
+      const reflection = tint(0x2f99ae, swell)
+      if (lake) blend(reflection, 0xffd288, .072 + .03 * sin(d * 5.23 + sin(d * 1.71)))
       // Tuck the sandy lip into the grass around the pool below the falls.
       const moss = smoothBand(d, 31, 34, 40, 43)
-      const fringe = sand * (1 - moss * (.29 + .32 * Math.sin(d * 5.6)))
-      const bankFoot = blend(tint('#978351'), '#78a943', moss)
-      const bankTop = blend(tint('#e1c386'), '#6a743c', moss * (.71 + .27 * Math.cos(d * 5.6)))
-      const foamEdge = tint('#b4e6d1')
-      const foamLip = tint('#86d6ca')
-      const gleam = .65 + .024 * Math.sin(2.96 * d)
+      const fringe = sand * (1 - moss * (.29 + .32 * sin(d * 5.6)))
+      const bankFoot = blend(tint(0x978351), 0x78a943, moss)
+      const bankTop = blend(tint(0xe1c386), 0x6a743c, moss * (.71 + .27 * cos(d * 5.6)))
+      const foamEdge = tint(0xb4e6d1)
+      const foamLip = tint(0x86d6ca)
+      const gleam = .65 + .024 * sin(2.96 * d)
       // Feather the boardwalk's shadow into the lake itself. Pin both
       // edges to the planks, clamping to the wash as the shore closes in.
-      const deck = x => bank(Math.max(near, Math.min(gleam, (lakeside - edge + x) / Math.max(.01, span))))
+      const deck = x => bank(max(near, min(gleam, (lakeside - edge + x) / max(.01, span))))
       const middleRow = lake ? [
-        deck(-1.62 + .076 * Math.sin(d * 7.2)), deck(-1.08), deck(1.07), deck(1.49 + .07 * Math.cos(d * 6.3))
+        deck(-1.62 + .076 * sin(d * 7.2)), deck(-1.08), deck(1.07), deck(1.49 + .07 * cos(d * 6.3))
       ] : [bank(.49)]
-      const shade = lake && tint('#123d56', swell)
-      const tones = lake ? [centre, shade, shade, tint('#237a96', swell)] : [centre]
+      const shade = lake && tint(0x123d56, swell)
+      const tones = lake ? [centre, shade, shade, tint(0x237a96, swell)] : [centre]
       water(section(middle, d), [
         bank(-sand, .007), bank(0), bank(0), bank(foam), bank(foam), bank(near), bank(near), ...middleRow,
         bank(gleam), bank(far), bank(far), bank(1 - foam),
@@ -907,14 +906,14 @@ export function buildTerrain() {
       const { edge, span } = channel(stream, distance)
       if (mark % 3 === 0) {
         const start = random() * .7 + .04
-        const dash = span * (lake ? .023 : .042 + .012 * Math.sin(mark * .68))
+        const dash = span * (lake ? .023 : .042 + .012 * sin(mark * .68))
         const glint = (x, z) => [edge + span * start + dash * x, slope(distance + z) + .098, -distance - z]
-        face(lake && start > .57 ? '#f5dda0' : '#95d9d5',
+        face(lake && start > .57 ? 0xf5dda0 : 0x95d9d5,
           glint(0, 0), glint(.68, .005), glint(1, .039), glint(.17, .031))
       }
       if (mark % 11 === 0) {
         const east = edge + span * choose([0, 1])
-        if (Math.abs(east - path(distance)) > 1.6) stone(east, distance, .19 + random() * .31)
+        if (abs(east - path(distance)) > 1.6) stone(east, distance, .19 + random() * .31)
       }
     }
   }
@@ -924,16 +923,16 @@ export function buildTerrain() {
     for (let index = 0; index <= count; index++) {
       const depth = distance + index * .94
       const east = path(depth) + side * 1.84
-      post(east, depth, .073, .62, '#965332')
-      oval(east, depth, .073, .073, '#f5b66b', .625, 6)
+      post(east, depth, .073, .62, 0x965332)
+      oval(east, depth, .073, .073, 0xf5b66b, .625, 6)
       if (previous) {
         for (const lift of [.17, .42]) {
           const start = ground(previous.east, previous.depth, lift)
           const stop = ground(east, depth, lift)
           const high = point => [point[0], point[1] + .11, point[2]]
-          face('#ac6939', start, stop, high(stop), high(start))
+          face(0xac6939, start, stop, high(stop), high(start))
           const rim = point => [point[0] + .065, point[1] + .115, point[2]]
-          face('#eda452', high(start), high(stop), rim(stop), rim(start))
+          face(0xeda452, high(start), high(stop), rim(stop), rim(start))
         }
       }
       previous = { east, depth }
@@ -949,20 +948,20 @@ export function buildTerrain() {
     const water = (x, z) => [east + x, slope(depth + z) + .128, -depth - z]
     // Only the outside arc is visible past the low boardwalk.
     if (side) {
-      const reach = .352 + .054 * Math.cos(depth * 4.71 + side)
+      const reach = .352 + .054 * cos(depth * 4.71 + side)
       const arc = (t, width) => water(side * (reach * (1 - t * t) + width), t * .26)
       for (let i = -3; i < 3; i++) {
         const a = i * .27, b = a + .27
-        face('#7cc2bc', arc(a, 0), arc(b, 0), arc(b, .022), arc(a, .022))
+        face(0x7cc2bc, arc(a, 0), arc(b, 0), arc(b, .022), arc(a, .022))
       }
       return
     }
     // The arched bridge reveals both the ripples and the reflected post.
-    for (const [width, y, hue] of [[.115, -.17, '#245967'], [.084, -.29, '#3a737c'], [.056, -.39, '#75b9bb']]) {
+    for (const [width, y, hue] of [[.115, -.17, 0x245967], [.084, -.29, 0x3a737c], [.056, -.39, 0x75b9bb]]) {
       face(hue, water(-width, y), water(width, y), water(width + .05, y + .08), water(-width + .03, y + .08))
     }
-    for (const [r, hue] of [[.183, '#bbe5d2'], [.291, '#64bfc5']]) {
-      const ring = (angle, radius) => water(radius * Math.cos(angle), radius * .88 * Math.sin(angle))
+    for (const [r, hue] of [[.183, 0xbbe5d2], [.291, 0x64bfc5]]) {
+      const ring = (angle, radius) => water(radius * cos(angle), radius * .88 * sin(angle))
       for (let i = 0; i < 11; i++) {
         if (i === 3 || i === 7 || (r > .2 && i % 4 === 1)) continue
         const a = i * TAU / 11
@@ -981,9 +980,9 @@ export function buildTerrain() {
       const side = point => [point[0] + width, point[1], point[2]]
       const lower = point => [point[0], point[1] - depth, point[2]]
       face(hue, first, second, side(second), side(first))
-      const shade = tint('#623322')
-      const outer = tint('#915332')
-      const inner = tint('#b36c3a')
+      const shade = tint(0x623322)
+      const outer = tint(0x915332)
+      const inner = tint(0xb36c3a)
       face([outer, outer, shade, shade], first, second, lower(second), lower(first))
       face([inner, inner, shade, shade], side(first), side(second), lower(side(second)), lower(side(first)))
     }
@@ -991,30 +990,30 @@ export function buildTerrain() {
       const front = start + index * step
       const back = front + step
       const radius = (rails ? 1.23 : 1.11) + random() * .065
-      const hue = choose(['#d28b4c', '#dfa562', '#edb569', '#da9955'])
+      const hue = choose([0xd28b4c, 0xdfa562, 0xedb569, 0xda9955])
       // A separate bevel avoids coplanar highlights flashing on the climb.
       const turn = front + .037
       const light = .14 * sunlight(front)
-      const edge = tint('#f8ce85')
-      const lip = tint('#c48044')
-      face('#74432b', plank(front, -radius, -.025), plank(front, radius, -.025),
+      const edge = tint(0xf8ce85)
+      const lip = tint(0xc48044)
+      face(0x74432b, plank(front, -radius, -.025), plank(front, radius, -.025),
         plank(back, radius, -.025), plank(back, -radius, -.025))
       face([tint(hue, .87 + light), tint(hue, .87 - light), tint(hue, 1.1 - light), tint(hue, 1.1 + light)],
         plank(turn, -radius), plank(turn, radius), plank(back - .024, radius), plank(back - .024, -radius))
       face([lip, lip, edge, edge], plank(front, -radius, -.006), plank(front, radius, -.006),
         plank(turn, radius), plank(turn, -radius))
-      for (const side of [-1, 1]) {
+      for (const side of sides) {
         const edge = depth => plank(depth, side * radius)
         const low = depth => plank(depth, side * radius, -.135)
-        face('#884327', edge(front), edge(back), low(back), low(front))
+        face(0x884327, edge(front), edge(back), low(back), low(front))
         const offset = side * .87
         const center = front + .15
-        face('#733d2a', plank(center, offset - .038, .008), plank(center - .05, offset, .008),
+        face(0x733d2a, plank(center, offset - .038, .008), plank(center - .05, offset, .008),
           plank(center, offset + .038, .008), plank(center + .05, offset, .008))
-        if (!rails) beam(plank(front, side * 1.02 - .06, .12), plank(back, side * 1.02 - .06, .12), .12 * widthScale, .13, '#eabb71')
+        if (!rails) beam(plank(front, side * 1.02 - .06, .12), plank(back, side * 1.02 - .06, .12), .12 * widthScale, .13, 0xeabb71)
       }
     }
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const intervals = rails ? 8 : 13
       const spacing = (finish - start) / intervals
       const offset = side * (rails ? 1.12 : 1.025)
@@ -1023,14 +1022,14 @@ export function buildTerrain() {
         const lowRail = rails && side < 0
         const height = (lowRail ? .32 : rails ? .97 : .48) + deckHeight(distance)
         const east = path(distance) + offset * widthScale
-        post(east, distance, .118, height, '#8c5132')
+        post(east, distance, .118, height, 0x8c5132)
         if (waterAt(east, distance)) waterline(east, distance, rails ? 0 : side)
-        oval(east, distance, .12, .12, '#ffd995', height + .004, 6)
-        oval(east, distance, .07, .07, '#c98545', height + .009, 6)
+        oval(east, distance, .12, .12, 0xffd995, height + .004, 6)
+        oval(east, distance, .07, .07, 0xc98545, height + .009, 6)
         if (rails && index < intervals) {
           const next = distance + spacing
           for (const lift of lowRail ? [.2] : [.33, .76]) {
-            beam(plank(distance, offset - .064, lift), plank(next, offset - .064, lift), .128, .115, '#f9c56d')
+            beam(plank(distance, offset - .064, lift), plank(next, offset - .064, lift), .128, .115, 0xf9c56d)
           }
         }
       }
@@ -1041,12 +1040,12 @@ export function buildTerrain() {
   // A shadow follows the curved decking between the two banks.
   const shadeEdge = (depth, edge) => {
     const { middle, span } = channel(river, depth)
-    const x = Math.min(middle + span * .5, Math.max(middle - span * .5, path(depth) + edge))
+    const x = min(middle + span * .5, max(middle - span * .5, path(depth) + edge))
     return [x, slope(depth) + .116, -depth]
   }
   for (let n = 94; n < 117; n++) {
     const a = n / 4, b = a + .25
-    for (const [front, back, hue] of [[-2.22, -2.04, '#267995'], [-2.04, 1, '#256681']]) {
+    for (const [front, back, hue] of [[-2.22, -2.04, 0x267995], [-2.04, 1, 0x256681]]) {
       face(hue, shadeEdge(a, front), shadeEdge(a, back), shadeEdge(b, back), shadeEdge(b, front))
     }
   }
@@ -1057,33 +1056,33 @@ export function buildTerrain() {
 
     // The contact, wake and broken reflection sit above the water but below the lily pads.
     const wet = (x, z, lift = .115) => [east - x * size, level + lift, -distance + z * size]
-    oval(east, distance, size * .84, size * .4, '#1b5874', .113, 10, cut)
-    cut('#183c57', wet(-.66, .06), wet(.67, .02), wet(.51, .29), wet(-.43, .34))
-    cut('#fae4a2', wet(-.68, .204, .118), wet(-.289, .284, .118), wet(-.43, .321, .118))
-    for (const side of [-1, 1]) {
+    oval(east, distance, size * .84, size * .4, 0x1b5874, .113, 10, cut)
+    cut(0x183c57, wet(-.66, .06), wet(.67, .02), wet(.51, .29), wet(-.43, .34))
+    cut(0xfae4a2, wet(-.68, .204, .118), wet(-.289, .284, .118), wet(-.43, .321, .118))
+    for (const side of sides) {
       const wave = (x, z) => wet(side * x, z, .119)
-      cut('#e6f6da', wave(.42, .09), wave(.7, .235), wave(1.29, .6), wave(.75, .395))
-      cut('#87d6d0', wave(.68, -.026), wave(1.06, .12), wave(1.3, .31))
+      cut(0xe6f6da, wave(.42, .09), wave(.7, .235), wave(1.29, .6), wave(.75, .395))
+      cut(0x87d6d0, wave(.68, -.026), wave(1.06, .12), wave(1.3, .31))
     }
     // Keep the taper of the reflected sails under each hull in perspective.
     const lean = east > lakeside ? .24 : -.16
-    const glints = ['#7ebac2', '#eed3a4', '#adddd6']
+    const glints = [0x7ebac2, 0xeed3a4, 0xadddd6]
     for (let i = 0; i < 11; i++) {
       const z = .37 + .17 * i + .015 * i * i
-      const x = lean * z + .17 * Math.sin(4 * i)
+      const x = lean * z + .17 * sin(4 * i)
       const span = (.54 - i * .04) * (i % 3 ? .62 : 1)
-      const ink = i === 0 ? '#254f69' : i === 4 ? stripe[2] : glints[i % 3]
+      const ink = i === 0 ? 0x254f69 : i === 4 ? stripe[2] : glints[i % 3]
       cut(ink, wet(x - span, z), wet(x + span, z + .055), wet(x + span * .4, z + .164), wet(x - span * .68, z + .111))
     }
 
     // Forestay, mainsheet and the sunlit edge of the mast.
-    cut('#784526', p(.77, .372), p(.788, .372), p(.006, 1.91), p(-.006, 1.91))
-    cut('#784526', p(-.805, .335), p(-.783, .335), p(-.676, .532), p(-.697, .532))
-    cut('#683d2b', p(-.024, .25), p(.026, .25), p(.018, 1.98), p(-.018, 1.98))
-    cut('#da9550', p(-.024, .25, .01), p(-.008, .25, .01), p(-.01, 1.98, .01), p(-.018, 1.98, .01))
-    cut('#ff592b', p(0, 2, .02), p(.19, 1.955, .05), p(.226, 1.822, .05), p(0, 1.78, .02))
-    cut('#b33022', p(.19, 1.955, .05), p(.28, 1.916), p(.226, 1.822, .05))
-    cut('#ec4826', p(.28, 1.916), p(.49, 1.942), p(.226, 1.822, .05))
+    cut(0x784526, p(.77, .372), p(.788, .372), p(.006, 1.91), p(-.006, 1.91))
+    cut(0x784526, p(-.805, .335), p(-.783, .335), p(-.676, .532), p(-.697, .532))
+    cut(0x683d2b, p(-.024, .25), p(.026, .25), p(.018, 1.98), p(-.018, 1.98))
+    cut(0xda9550, p(-.024, .25, .01), p(-.008, .25, .01), p(-.01, 1.98, .01), p(-.018, 1.98, .01))
+    cut(0xff592b, p(0, 2, .02), p(.19, 1.955, .05), p(.226, 1.822, .05), p(0, 1.78, .02))
+    cut(0xb33022, p(.19, 1.955, .05), p(.28, 1.916), p(.226, 1.822, .05))
+    cut(0xec4826, p(.28, 1.916), p(.49, 1.942), p(.226, 1.822, .05))
 
     // The stripe bends at the same crease as the canvas.
     const head = p(-.059, 1.685)
@@ -1091,36 +1090,36 @@ export function buildTerrain() {
     const lower = [p(-.634, .749), p(-.355, .672, .068), p(-.05, .668)]
     const foot = [p(-.705, .54), p(-.411, .453, .078), p(-.05, .42)]
     for (let i = 0; i < 2; i++) {
-      const cream = i ? '#f6e1ae' : '#fffde0'
+      const cream = i ? 0xf6e1ae : 0xfffde0
       cut(cream, head, upper[i], upper[i + 1])
-      cut(stripe[i], upper[i], upper[i + 1], lower[i + 1], lower[i])
-      cut(cream, lower[i], lower[i + 1], foot[i + 1], foot[i])
+      cut(stripe[i], ...facet(upper, lower, i))
+      cut(cream, ...facet(lower, foot, i))
     }
-    cut('#fffde0', head, p(-.322, 1.36, .018), upper[0])
-    cut('#a76a35', foot[0], foot[1], p(-.411, .426, .078), p(-.718, .512))
-    cut('#824328', foot[1], foot[2], p(0, .409), p(0, .38), p(-.411, .426, .078))
+    cut(0xfffde0, head, p(-.322, 1.36, .018), upper[0])
+    cut(0xa76a35, foot[0], foot[1], p(-.411, .426, .078), p(-.718, .512))
+    cut(0x824328, foot[1], foot[2], p(0, .409), p(0, .38), p(-.411, .426, .078))
 
     const peak = p(.064, 1.758)
     const fold = p(.292, .413, .084)
     const tip = p(.685, .505)
     const pleat = p(.612, .451, .022)
-    cut('#80512c', p(0, 1.87), head, p(0, 1.812), peak)
-    cut('#fffde0', peak, p(.052, .438), fold)
-    cut('#f7e3b4', peak, fold, pleat)
-    cut('#dfba80', peak, pleat, tip)
-    cut('#d6a25c', fold, pleat, p(.628, .43, .03))
+    cut(0x80512c, p(0, 1.87), head, p(0, 1.812), peak)
+    cut(0xfffde0, peak, p(.052, .438), fold)
+    cut(0xf7e3b4, peak, fold, pleat)
+    cut(0xdfba80, peak, pleat, tip)
+    cut(0xd6a25c, fold, pleat, p(.628, .43, .03))
 
     // A raked bow, inset deck and curved rail. The chine pierces the water.
     const rim = [p(-.84, .351), p(-.39, .29, .135), p(.39, .31, .122), p(.83, .396)]
     const rail = [p(-.8, .29), p(-.39, .229, .135), p(.39, .249, .122), p(.77, .344)]
     const chine = [p(-.58, .086), p(-.33, .068, .12), p(.29, .069, .116), p(.533, .119)]
     const keel = [p(-.487, 0), p(-.3, 0, .09), p(.26, 0, .09), p(.367, 0)]
-    cut('#c68545', ...rim, p(.36, .345, -.073), p(-.34, .345, -.073))
-    cut('#6d3221', p(-.67, .35), p(.62, .356), p(.32, .342, .075), p(-.36, .342, .075))
+    cut(0xc68545, ...rim, p(.36, .345, -.073), p(-.34, .345, -.073))
+    cut(0x6d3221, p(-.67, .35), p(.62, .356), p(.32, .342, .075), p(-.36, .342, .075))
     for (let i = 0; i < 3; i++) {
-      cut(i === 2 ? '#ecc181' : '#fff4c4', rim[i], rim[i + 1], rail[i + 1], rail[i])
-      cut(hull[i], rail[i], rail[i + 1], chine[i + 1], chine[i])
-      cut(tint(hull[i], .47), chine[i], chine[i + 1], keel[i + 1], keel[i])
+      cut(i === 2 ? 0xecc181 : 0xfff4c4, ...facet(rim, rail, i))
+      cut(hull[i], ...facet(rail, chine, i))
+      cut(tint(hull[i], .47), ...facet(chine, keel, i))
     }
   }
   // The red sloop, its wake and its reflected light travel together. On a
@@ -1129,17 +1128,16 @@ export function buildTerrain() {
   sloop.drift = [-1.61 * trailScale, 0, 3.92 * trailScale]
   sections.set('sloop', sloop)
   const onSloop = (color, ...points) => paint(sloop, color, points)
-  sailboat(sloop.east, sloop.depth, .808, ['#ed592a', '#bf3b24', '#782727'], ['#fe592b', '#ce4026', '#cb896e'], onSloop)
-  sailboat(lakeside - 2.03, 94.5, .46, ['#35758b', '#164a6a', '#173653'], ['#239f9b', '#146575', '#519e9f'])
+  sailboat(sloop.east, sloop.depth, .808, [0xed592a, 0xbf3b24, 0x782727], [0xfe592b, 0xce4026, 0xcb896e], onSloop)
+  sailboat(lakeside - 2.03, 94.5, .46, [0x35758b, 0x164a6a, 0x173653], [0x239f9b, 0x146575, 0x519e9f])
 
   scatterAlong(95, 82, 17, (distance, index) => {
-    const east = path(distance) + choose([-1, 1]) * (1.65 + random() * 3.3)
-    if (!waterAt(east, distance)) return
+    const east = lakeside + choose(sides) * (1.65 + random() * 3.3)
     const radius = .08 + random() * .21
-    oval(east, distance, radius, radius * .77, choose(['#6d9e48', '#91bd4e', '#51955a']), .123, 7)
+    oval(east, distance, radius, radius * .77, choose([0x6d9e48, 0x91bd4e, 0x51955a]), .123, 7)
     if (index % 4 === 0) {
-      oval(east, distance, radius * .55, radius * .36, '#ffecdd', .151, 6)
-      oval(east, distance, radius * .27, radius * .18, '#ffa336', .159, 6)
+      oval(east, distance, radius * .55, radius * .36, 0xffecdd, .151, 6)
+      oval(east, distance, radius * .27, radius * .18, 0xffa336, .159, 6)
     }
   })
 
@@ -1149,28 +1147,26 @@ export function buildTerrain() {
   function peak(east, distance, width, depth, top, snowy = true) {
     const apex = [east + width * .045, top, -distance]
     const base = slope(distance) - .57
-    const ribs = []
-    for (let i = 0; i < 16; i++) {
-      const a = (i + .16) * TAU / 16
+    const ribs = circle(16, (a, i) => {
       const r = (i % 2 ? .72 : .93) + chisels() * .11
-      const x = east + width * r * Math.sin(a)
-      const z = distance - depth * r * Math.cos(a)
-      const foot = [x, Math.min(base, heightAt(x, z) - .38), -z]
+      const x = east + width * r * sin(a)
+      const z = distance - depth * r * cos(a)
+      const foot = [x, min(base, heightAt(x, z) - .38), -z]
       const part = (i % 2 ? .69 : .57) + chisels() * .13
       const line = foot.map((v, j) => lerp(v, apex[j], part))
       const rim = [line[0], line[1] - .062, line[2]]
       const ledge = foot.map((v, j) => lerp(v, line[j], .43 + chisels() * .19))
-      ledge[0] -= Math.sin(a) * width * .036
-      ledge[2] -= Math.cos(a) * depth * .036
-      ribs.push({ foot, ledge, line, rim })
-    }
+      ledge[0] -= sin(a) * width * .036
+      ledge[2] -= cos(a) * depth * .036
+      return { foot, ledge, line, rim }
+    }, .16)
     for (let i = 0; i < ribs.length; i++) {
       const left = ribs[i], right = ribs[(i + 1) % ribs.length]
-      const exposure = (i % 2 ? .68 : 1.12) * (1 - .33 * Math.sin((i + .5) * TAU / ribs.length))
-      face(tint('#717777', exposure), left.foot, right.foot, right.ledge, left.ledge)
-      face(tint('#748489', exposure), left.ledge, right.ledge, right.rim, left.rim)
-      face(tint(snowy ? '#aac5bf' : '#b69f87', exposure), left.rim, right.rim, right.line, left.line)
-      face(tint(snowy ? '#fff6dc' : '#929089', exposure), left.line, right.line, apex)
+      const exposure = (i % 2 ? .68 : 1.12) * (1 - .33 * sin((i + .5) * TAU / ribs.length))
+      face(tint(0x717777, exposure), left.foot, right.foot, right.ledge, left.ledge)
+      face(tint(0x748489, exposure), left.ledge, right.ledge, right.rim, left.rim)
+      face(tint(snowy ? 0xaac5bf : 0xb69f87, exposure), left.rim, right.rim, right.line, left.line)
+      face(tint(snowy ? 0xfff6dc : 0x929089, exposure), left.line, right.line, apex)
     }
   }
 
@@ -1189,7 +1185,7 @@ export function buildTerrain() {
   random = seeded(1184193581)
 
   scatterAlong(56, 57, 18, distance => {
-    const side = choose([-1, 1])
+    const side = choose(sides)
     const offset = 2.05 + random() * 3.85
     if (distance > 70 && side > 0) return
     stone(path(distance) + side * offset, distance, offset > 3.8 ? 1.13 + random() * 1.09 : .24 + random() * .57)
@@ -1198,8 +1194,7 @@ export function buildTerrain() {
   scatterAlong(122, 38, 21, (distance, index) => {
     const side = index % 2 ? 1 : -1
     const east = path(distance) + side * (3.45 + random() * 6.5)
-    if (side < 0 && between(distance, 49, 57) && east > -10.1) return
-    if (side > 0 && distance < 41 && east < 10.35) return
+    if (side > 0 && distance < 41) return
     pine(east, distance, 2.3 + random() * 3.9, true)
   })
 
@@ -1213,9 +1208,9 @@ export function buildTerrain() {
   })
 
   for (const [distance, offset, size] of [
-    [41.9, -3.4, 2.3], [42.7, -2.5, 2.2], [43.4, -4.6, 2.4],
-    [44.3, -3.2, 1.95], [46.5, -2.6, 1.05], [48, -5.4, 1.10],
-    [44.8, 2.95, 2.55], [47, 2.4, 2.3], [48.5, 3.4, 2.32]
+    [41.98, -3.85, 1.73], [42.72, -2.6, 1.82], [43.4, -4.6, 2.4],
+    [44.2, -3.94, 1.45], [46.12, -2.52, 1.25], [48, -5.4, 1.10],
+    [44.22, 2.89, 2.55], [46.63, 2.85, 1.61], [48.5, 3.4, 2.32]
   ]) {
     const east = path(distance) + offset
     if (!waterAt(east, distance)) foldedTree(east, distance, size)
@@ -1227,26 +1222,25 @@ export function buildTerrain() {
     for (let index = 0; index < 7; index++) {
       stone(middle + random() * 2.8 - 1.4, distance + random() - .5, .4 + random() * .65)
     }
-    for (const side of [-1, 1]) foldedTree(middle + side * 1.65, distance, 2.22)
+    for (const side of sides) foldedTree(middle + side * 1.65, distance, 2.22)
   }
 
   // Low-detail evergreens soften the distant edge of the meadow during the
   // side-on view. Folded faces share the ground mesh and its distance fog.
+  const branches = circle(4, a => [cos(a + .33), sin(a + .33)])
   for (let row = 0; row < 3; row++) {
     for (let depth = -5; depth < 77; depth += .45 + random() * 1.3) {
       const distance = depth + random() * 1.8
-      const east = 33 - row * 4 + 1.8 * Math.sin(depth / 5) + random() * 2
-      const height = (.58 + random() * 2.18) * (.26 + .74 * smooth(Math.abs(depth - 19), 6, 16))
+      const east = 33 - row * 4 + 1.8 * sin(depth / 5) + random() * 2
+      const height = (.58 + random() * 2.18) * (.26 + .74 * smooth(abs(depth - 19), 6, 16))
       const radius = .26 * height
-      const color = choose(['#196349', '#296d54', '#397f47', '#3c775c'])
+      const color = choose([0x196349, 0x296d54, 0x397f47, 0x3c775c])
       const base = heightAt(east, distance)
       for (let tier = 0; tier < 2; tier++) {
         const top = [east, base + height * (.75 + tier * .25), -distance]
-        const corners = [0, 1, 2, 3].map(index => {
-          const angle = index * Math.PI / 2 + .33
-          const span = radius * (1 - tier * .28)
-          return [east + Math.cos(angle) * span, base - .08 + height * tier * .41, -distance + Math.sin(angle) * span]
-        })
+        const span = radius * (1 - tier * .28)
+        const y = base - .08 + height * tier * .41
+        const corners = branches.map(([x, z]) => [east + x * span, y, -distance + z * span])
         corners.forEach((point, index) => face(tint(color, (index < 2 ? .8 : 1.1) + tier * .16), point, corners[(index + 1) % 4], top))
       }
     }
@@ -1257,13 +1251,13 @@ export function buildTerrain() {
   // Give the near shore a folded leaf with a dark root in the water.
   // Keep one random draw per blade so the distant beds stay in place.
   function bankReeds(east, depth, size) {
-    const lean = .056 * Math.cos(depth * 8.6)
+    const lean = .056 * cos(depth * 8.6)
     for (let blade = -1; blade <= 1; blade++) {
       const spread = random()
       const reach = lean + blade * (.195 - .109 * spread)
-      const height = .195 + spread * .17 - .05 * Math.abs(blade)
+      const height = .195 + spread * .17 - .05 * abs(blade)
       const leaf = (x, y) => ground(east - .019 + (x + reach * y) * size, depth + blade * .044 * y, .09 + height * size * y)
-      face([tint('#345331'), tint('#496b34'), tint('#bcca4d', .94 + .21 * blade), tint('#87a237')],
+      face([tint(0x345331), tint(0x496b34), tint(0xbcca4d, .94 + .21 * blade), tint(0x87a237)],
         leaf(0, 0), leaf(-.031, .37), leaf(0, 1), leaf(.029, .51))
     }
   }
@@ -1271,22 +1265,21 @@ export function buildTerrain() {
     scatterAlong(80, stream.from + 2, stream.to - stream.from - 4, (depth, i) => {
       const { edge, span } = channel(stream, depth)
       const east = edge + (i % 2 ? .032 : .968) * span
-      if (Math.abs(east - path(depth)) < 2) return
+      if (abs(east - path(depth)) < 2) return
       if (stream === river && i % 2 === 0 && between(depth, 32, 41)) {
-        return bankReeds(edge + span, depth, .86 + .18 * Math.cos(4.8 * depth))
+        return bankReeds(edge + span, depth, .86 + .18 * cos(4.8 * depth))
       }
       for (let blade = -1; blade <= 1; blade++) {
         const root = east + blade * .06
-        face(blade === 0 ? '#527f3a' : '#86a23a', ground(root - .043, depth, .073),
+        face(blade === 0 ? 0x527f3a : 0x86a23a, ground(root - .043, depth, .073),
           ground(root + .03, depth, .073), ground(root + blade * .11, depth, .23 + random() * .22))
       }
     })
   }
   scatterAlong(72, 83, 15, depth => {
     const east = lakeside - 2.5 - random() * (depth < 92 ? 3 : 2)
-    if (!waterAt(east, depth)) return
     const len = random() * .41 + .12
-    face(choose(['#ffd276', '#9edcd6', '#fff2b8']), ground(east, depth, .14),
+    face(choose([0xffd276, 0x9edcd6, 0xfff2b8]), ground(east, depth, .14),
       ground(east + len, depth + .022, .14), ground(east + len * .71, depth + .08, .14))
   })
 
@@ -1296,7 +1289,7 @@ export function buildTerrain() {
   }
   random = seeded(2205501914)
   // Bracket the entrance and the campus with small wildflower patches.
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     scatterAlong(9, -2.45, .98, depth => {
       bloom(path(depth) + side * (1.36 + random() * 1.5), depth, .18 + random() * .31)
     })
@@ -1311,12 +1304,12 @@ export function buildTerrain() {
     const behind = random() * 2.4 + .95
     const east = campus + (behind - along) * Math.SQRT1_2
     const depth = length + (behind + along) * Math.SQRT1_2
-    oval(east, depth, .055, .032, choose(['#ffc1ad', '#ffe2d5', '#f3908d']), .074, 5)
+    oval(east, depth, .055, .032, choose([0xffc1ad, 0xffe2d5, 0xf3908d]), .074, 5)
   }
 
   // Broken red and amber reflections stretch below the nearest balloon.
   random = seeded(2019657844)
-  const balloonInk = ['#de9572', '#ffc685', '#67b1ba', '#5e9fac']
+  const balloonInk = [0xde9572, 0xffc685, 0x67b1ba, 0x5e9fac]
   for (let i = 0; i < 32; i++) {
     const t = i / 32
     const depth = 92.1 - .32 - 4.9 * t
@@ -1327,16 +1320,16 @@ export function buildTerrain() {
   // A few folded lilies reach the near side of the dock.
   for (const [side, distance] of [[1.69, 88.1], [-1.54, 87.7], [-2.3, 89], [1.67, 89.35], [-1.68, 96.1], [1.49, 96.85], [-1.91, 100.25], [1.39, 82.74], [-1.73, 83.6]]) {
     const x = lakeside + side
-    oval(x, distance, .225, .176, '#659453', .122)
+    oval(x, distance, .225, .176, 0x659453, .122)
     for (let leaf = -2; leaf <= 2; leaf++) {
       const tip = x + leaf * .072
-      face(leaf % 2 ? '#f9a49c' : '#ffefd2', ground(x, distance, .124),
-        ground(tip - .03, distance, .26 - .031 * Math.abs(leaf)), ground(tip + .032, distance, .248 - .03 * Math.abs(leaf)))
+      face(leaf % 2 ? 0xf9a49c : 0xffefd2, ground(x, distance, .124),
+        ground(tip - .03, distance, .26 - .031 * abs(leaf)), ground(tip + .032, distance, .248 - .03 * abs(leaf)))
     }
-    oval(x, distance, .042, .037, '#ffcc4c', .202, 6)
+    oval(x, distance, .042, .037, 0xffcc4c, .202, 6)
   }
   // Framing plants stay to the sides of the fire and the final lookout.
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     for (const [distance, start] of [[106.55, 1.13], [124.6, 1.08]]) {
       for (let i = 0; i < 8; i++) {
         bloom(lakeside + side * (start + random() * .87), distance - random() * .91, .14 + random() * .21)
@@ -1361,16 +1354,16 @@ export function buildTerrain() {
   // at different angles to catch the light through the curve.
   function cattail(x, d, yaw, size = 1) {
     const y = slope(d) + .07
-    const tip = (u, v) => [x - u * Math.cos(yaw) * size, y + v * size, -d - u * Math.sin(yaw) * size]
+    const tip = (u, v) => [x - u * cos(yaw) * size, y + v * size, -d - u * sin(yaw) * size]
     const h = .32 + random() * .37
-    for (const sign of [-1, 1]) {
+    for (const sign of sides) {
       const shift = sign * (.09 + random() * .14)
-      face('#66813b', tip(-.05, 0), tip(0, .07), tip(shift, h * .6))
-      face('#aabe44', tip(.05, 0), tip(0, .07), tip(shift, h * .6))
+      face(0x66813b, tip(-.05, 0), tip(0, .07), tip(shift, h * .6))
+      face(0xaabe44, tip(.05, 0), tip(0, .07), tip(shift, h * .6))
     }
-    face('#577438', tip(-.009, 0), tip(.009, 0), tip(.045, h), tip(.031, h))
-    face('#954e23', tip(.01, h - .13), tip(.065, h - .13), tip(.07, h + .02), tip(.026, h + .02))
-    face('#dd9642', tip(.01, h - .13), tip(.032, h - .13), tip(.044, h + .02), tip(.026, h + .02))
+    face(0x577438, tip(-.009, 0), tip(.009, 0), tip(.045, h), tip(.031, h))
+    face(0x954e23, tip(.01, h - .13), tip(.065, h - .13), tip(.07, h + .02), tip(.026, h + .02))
+    face(0xdd9642, tip(.01, h - .13), tip(.032, h - .13), tip(.044, h + .02), tip(.026, h + .02))
   }
 
   for (const d of [24.05, 24.12, 24.14, 24.5, 24.55, 24.62, 25.2, 25.25, 25.33]) {
@@ -1383,31 +1376,33 @@ export function buildTerrain() {
     [-2.32, 58.65, 1.74], [-1.87, 59.4, 1.16], [1.05, 63.81, 1.01],
     [-4.02, 66.31, 1.82], [-4.65, 66.24, 1.21], [-5.97, 64.26, 2.28]])
 
-  // Let the trees close in during the straight forest walk. A break on
-  // the right opens out to the fox and the first view of the railway.
+  // Close the gap above the falls with the same firs as the riverbank.
+  placeAll(foldedTree, [[-12.71, 43.98, 3.46], [-13.58, 43.8, 2.61], [-14.65, 43.17, 3.37]])
+
+  // A break in the trees on the right gives the first view of the railway.
   random = seeded(68135)
   for (const [across, z, size] of [
-    [2.76, 42.25, 2.69], [2.32, 45.42, 3.08], [1.92, 47.72, 2.98],
-    [2.5, 49.25, 3.47], [2.44, 49.95, 1.42],
-    [-2.86, 41.45, 2.99], [-2.52, 43.9, 3.08], [-2.88, 45.2, 2.03],
-    [-2.93, 47.46, 2.69], [-3.37, 49.02, 3.52]
+    [2.88, 42.25, 2.39], [2.46, 45.42, 3.08], [1.98, 47.82, 2.37],
+    [2.41, 49.25, 2.85], [2.74, 49.95, 1.42],
+    [-2.92, 41.45, 2.99], [-2.72, 43.96, 2.4], [-3.58, 45.35, 1.92],
+    [-3, 47.24, 2.87], [-3.37, 49.02, 3.52]
   ]) foldedTree(forest + across, z, size)
 
   function bracken(offset, depth, size) {
     const east = forest + offset
     const base = surfaceAt(east, depth)
     for (let n = -2; n < 3; n++) {
-      const height = size * (.86 + random() * .32 - .14 * Math.abs(n))
+      const height = size * (.86 + random() * .32 - .14 * abs(n))
       const span = size * (n * .44 + .11)
       const at = (t, blade = 0) => [east + span * t + blade * height,
-        base + height * (t * (1.66 - .66 * t) + .4 * Math.abs(blade)) - .012,
+        base + height * (t * (1.66 - .66 * t) + .4 * abs(blade)) - .012,
         -depth + height * t * (n % 2 ? .27 : -.28)]
-      face('#507337', at(0, -.044), at(0, .044), at(1.08))
+      face(0x507337, at(0, -.044), at(0, .044), at(1.08))
       for (let i = 0; i < 4; i++) {
         const t = .21 + .185 * i
         const w = .29 - i * .048
-        face('#9dae36', at(t), at(t + .09, w), at(t + .22))
-        face('#72952c', at(t), at(t + .14, -w), at(t + .22))
+        face(0x9dae36, at(t), at(t + .09, w), at(t + .22))
+        face(0x72952c, at(t), at(t + .14, -w), at(t + .22))
       }
     }
   }
@@ -1420,13 +1415,13 @@ export function buildTerrain() {
 
   // Banks of rushes at the two ends of the boardwalk. Leave the landing open.
   random = seeded(3912)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     for (const depth of [80.23, 80.65, 81.4, 82.8, 98.85, 99.86, 100.46, 100.79]) {
       const { edge, span } = channel(lake, depth)
       const start = side > 0 ? edge + span : edge
       for (let i = 0; i < 5; i++) {
         const x = start - side * (i * .148 - .14)
-        if (Math.abs(x - lakeside) > 1.36) cattail(x, depth + random() * .19 - .095, random() - .5, .82 + .62 * random())
+        if (abs(x - lakeside) > 1.36) cattail(x, depth + random() * .19 - .095, random() - .5, .82 + .62 * random())
       }
     }
     // Lay small broken highlights just above the water, angled across the grain.
@@ -1434,7 +1429,7 @@ export function buildTerrain() {
       const x = lakeside + side * (1.11 + random() ** 2 * 6.9)
       if (!waterAt(x, z)) return
       const width = .11 + random() * .37
-      const hue = choose(side > 0 ? ['#92d4d0', '#f3dd9f', '#5bb3c3', '#6cbdbe'] : ['#5fb3c9', '#70bacc', '#97cec6'])
+      const hue = choose(side > 0 ? [0x92d4d0, 0xf3dd9f, 0x5bb3c3, 0x6cbdbe] : [0x5fb3c9, 0x70bacc, 0x97cec6])
       face(hue, ground(x, z, .112), ground(x + width, z + .018, .112),
         ground(x + width * .75, z + .059, .112), ground(x - .06, z + .035, .112))
     })
@@ -1447,13 +1442,13 @@ export function buildTerrain() {
   function packTile(part) {
     const { east, depth, positions, colors, indices, vertices, count, bounds, drift, firstCaster = 0 } = part
     if (vertices > 65536) throw new RangeError('Terrain exceeds the 16-bit tile index range')
-    if (bounds.some(value => !(Math.abs(value) < 32768))) throw new RangeError('Terrain extends beyond the tile grid')
+    if (bounds.some(value => !(abs(value) < 32768))) throw new RangeError('Terrain extends beyond the tile grid')
     const origin = [-east * trailScale, 0, -depth * trailScale]
     const slide = drift ?? [0, 0, 0]
     const reach = 1.5 * unit
     const boxes = []
     for (let start = 0, end; start < count; start = end) {
-      const limit = Math.min(start + 144 * 3, start < firstCaster ? firstCaster : count)
+      const limit = min(start + 144 * 3, start < firstCaster ? firstCaster : count)
       const box = emptyBounds()
       for (end = start; end < limit; end += 3) {
         // Split early when the next face jumps to a different grove.
@@ -1471,7 +1466,7 @@ export function buildTerrain() {
       for (let i = 0; i < box.length; i++) {
         const axis = i % 3
         const edge = origin[axis] + box[i] * scale[axis]
-        boxes.push(i < 3 ? edge + Math.min(0, slide[axis]) - .002 : edge + Math.max(0, slide[axis]) + .002)
+        boxes.push(i < 3 ? edge + min(0, slide[axis]) - .002 : edge + max(0, slide[axis]) + .002)
       }
     }
     // Transfer both views in the worker's index buffer. Only the Uint16

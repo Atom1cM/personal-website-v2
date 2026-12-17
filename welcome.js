@@ -22,7 +22,7 @@ function angle(ms, joint) {
   return 0
 }
 
-export function makeWelcome(figure, poses, reduced, map) {
+export function makeWelcome(figure, reduced, map) {
   const canvas = document.createElement('canvas')
   const width = 372, height = 476
   canvas.setAttribute('aria-hidden', 'true')
@@ -72,13 +72,12 @@ export function makeWelcome(figure, poses, reduced, map) {
     clearTimeout(timer)
     cancelAnimationFrame(frame)
     canvas.remove()
-    if (active) active.style.removeProperty('opacity')
+    active?.style.removeProperty('opacity')
     active = null
   }
   reduced.addEventListener('change', cancel)
   document.addEventListener('visibilitychange', cancel)
-  return function settled(index) {
-    const pose = index === 0 ? poses.hello : index > 0 && index < 7 ? poses.walk : null
+  return function settled(index, pose) {
     if (reduced.matches || !pose?.naturalWidth || pose.hidden) index = -1
     if (index === last) return
     last = index
@@ -107,24 +106,21 @@ export function makeWelcome(figure, poses, reduced, map) {
         if (unavailable() || ms >= (greeting ? 1418 : 178)) return cancel()
         try {
           if (c.isContextLost?.()) return cancel()
-          paint(ms)
+          c.clearRect(0, 0, width, height)
+          c.drawImage(pose, 0, 0, width, height)
+          if (greeting) wave(ms)
+          const blink = ms - (greeting ? 285 : 0)
+          if (blink >= 0 && blink < 178) {
+            const x = blink < 32 || blink >= 132 ? 150 : 188
+            for (const eye of [158, 232]) tile(x, 106, 34, 42, eye, 160)
+          }
+          if (!active) {
+            figure.append(canvas)
+            active = pose
+            pose.style.opacity = '0'
+          }
         } catch { return cancel() }
         frame = requestAnimationFrame(draw)
-      }
-      function paint(ms) {
-        c.clearRect(0, 0, width, height)
-        c.drawImage(pose, 0, 0, width, height)
-        if (greeting) wave(ms)
-        const blink = ms - (greeting ? 285 : 0)
-        if (blink >= 0 && blink < 178) {
-          const x = blink < 32 || blink >= 132 ? 150 : 188
-          for (const eye of [158, 232]) tile(x, 106, 34, 42, eye, 160)
-        }
-        if (!active) {
-          figure.append(canvas)
-          active = pose
-          pose.style.opacity = '0'
-        }
       }
       draw(start)
     }, greeting ? 320 : 850)

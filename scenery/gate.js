@@ -1,4 +1,4 @@
-import { circle, craft } from './craft.js'
+import { board, circle, craft, endPanel, facet, sides } from './craft.js'
 
 // Work along the roadway (+X towards the city, +Z towards the viewer).
 // Turn the completed span into the bay's coordinates just once.
@@ -8,15 +8,15 @@ const landing = 1.85 * span / .87
 const deck = .225
 const halfWidth = .09
 const saddle = .93
-const sides = [-1, 1]
 const shaftWidth = y => .024 - .006 * y
 
-// Each hanger lands on a truss joint. Pick out the upper of the two
-// approach cables with lamps, then follow the near edge into the city.
+// Hangers meet truss joints. Lamps follow the upper approach cable,
+// then the near edge into the city. Each section gives the endpoints,
+// bay count, lit side and cable low point (fraction of span, height).
 const sections = [
-  { a: approach, b: 0, bays: 30, lights: -1, low: deck + .006, lowAt: 0 },
-  { a: 0, b: span, bays: 18, lights: 1, low: .45, lowAt: .5 },
-  { a: span, b: landing, bays: 16, lights: 1, low: deck + .006, lowAt: 1 }
+  [approach, 0, 30, -1, 0],
+  [0, span, 18, 1, .5, .45],
+  [span, landing, 16, 1, 1]
 ]
 
 // Floodlights wash up each panel of International Orange steel. The short
@@ -24,7 +24,7 @@ const sections = [
 const steel = [0xde512d, 0xba3c30, 0x802535, 0x562334, 0x932e2b, 0xa1352c, 0xc7492e, 0xff9853]
 const stone = [0x75383a, 0x66353d, 0x45263c, 0x38233b, 0x502836, 0x663036, 0x884437, 0xa3533b]
 
-function block(g, x, z, run, width, a, b, cut, inks, low, high) {
+function block(g, x, z, run, width, a, b, low, high, cut = .004, inks = steel) {
   const ring = y => [
     [x - run, y, z - width + cut], [x - run, y, z + width - cut],
     [x - run + cut, y, z + width], [x + run - cut, y, z + width],
@@ -44,7 +44,7 @@ function lamp(g, x, y, z, r) {
   const crown = [x, y + r, z], foot = [x, y - r, z]
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4
-    g.face(0xffeea1, [lower[i], lower[j], upper[j], upper[i]], .98, 1.26)
+    g.face(0xffeea1, facet(lower, upper, i), .98, 1.26)
     g.face(0xffdd87, [upper[i], upper[j], crown], 1.2, .94)
     g.face(0xffb443, [lower[i], lower[j], foot], 1.34, .8)
   }
@@ -54,8 +54,8 @@ function crossbeam(g, x, y, h, d) {
   // Deep plate girder with a rolled lip beneath, a thinner sill above
   // and a small gusset in each re-entrant corner of the opening.
   const w = halfWidth + d
-  block(g, x, 0, d + .002, w, y, y + h, .004, steel, 1.38, .42)
-  block(g, x, 0, d + .004, w + .003, y - .002, y + .002, .004, steel, 1.72, 1.24)
+  block(g, x, 0, d + .002, w, y, y + h, 1.38, .42)
+  block(g, x, 0, d + .004, w + .003, y - .002, y + .002, 1.72, 1.24)
   g.box(0xea6436, x - d - .004, x + d + .004, y + h - .002, y + h + .001, -w - .002, w + .002)
   for (const side of sides) {
     const z = side * (halfWidth - d + .004)
@@ -64,11 +64,10 @@ function crossbeam(g, x, y, h, d) {
     for (const u of [a, b]) {
       g.face(0x9a382e, [[u, foot, z], [u, y, tip], [u, y, z]], .72, 1.26)
     }
-    g.face(0x782330, [[a, foot, z], [b, foot, z], [b, y, tip], [a, y, tip]], .6, 1.14)
+    g.face(0x782330, board(a, b, foot, y, z, tip), .6, 1.14)
     // Cover plates above the column flanges, with punched rivet heads.
     const front = x - d - .003
-    g.face(0xe96532, [[front, y, side * w], [front, y, z],
-      [front, y + h, z], [front, y + h, side * w]], 1.38, .45)
+    g.face(0xe96532, endPanel(side * w, z, y, y + h, front), 1.38, .45)
     g.face(0x9b3429, [[front, y, side * w], [a, y, side * (w - .001)],
       [a, y + h, side * (w - .001)], [front, y + h, side * w]], 1.12, .54)
     for (const v of [-.011, .011]) {
@@ -80,38 +79,37 @@ function crossbeam(g, x, y, h, d) {
 
 function tower(g, x) {
   // Chamfered tide line, projecting coping and the two masonry pedestals.
-  block(g, x, 0, .071, .146, -.012, .022, .019, stone, .32, .82)
-  block(g, x, 0, .073, .148, .021, .027, .019, stone, .92, 1.5)
+  block(g, x, 0, .071, .146, -.012, .022, .32, .82, .019, stone)
+  block(g, x, 0, .073, .148, .021, .027, .92, 1.5, .019, stone)
   const beams = [
     [.103, .023], [.303, .041], [.45, .04], [.596, .04], [.741, .039], [.849, .04]
   ]
   for (const side of sides) {
     const z = side * halfWidth
-    block(g, x, z, .051, .044, .026, .066, .009, stone, .52, 1.17)
-    block(g, x, z, .053, .046, .065, .07, .009, stone, 1.52, 1.23)
-    block(g, x, z, .032, .033, .069, .078, .006, steel, .58, 1.11)
+    block(g, x, z, .051, .044, .026, .066, .52, 1.17, .009, stone)
+    block(g, x, z, .053, .046, .065, .07, 1.52, 1.23, .009, stone)
+    block(g, x, z, .032, .033, .069, .078, .58, 1.11, .006)
 
     // Stepped shafts narrow towards the cable saddles. The folded strip
     // on their leading edge keeps the legs legible against the city.
     let base = .077
     for (const [y, h] of [...beams, [.945, 0]]) {
       const d = shaftWidth(y)
-      block(g, x, z, d, d + .001, base, y, .004, steel, 1.35, .53)
+      block(g, x, z, d, d + .001, base, y, 1.35, .53)
       for (const sign of sides) {
         const edge = x - d - .002, v = z + sign * (d - .004)
         const crease = v - sign * .003
-        g.face(sign < 0 ? 0xff9852 : 0xc23e2d, [[edge, base, v], [edge, base, crease],
-          [edge, y, crease], [edge, y, v]], 1.36, .61)
+        g.face(sign < 0 ? 0xff9852 : 0xc23e2d, endPanel(v, crease, base, y, edge), 1.36, .61)
         g.panel(0x9e302c, edge, x - d, base, y, crease, 1.1, .67)
       }
       base = y + h
     }
 
     // Recessed saddle housing and the little beacons above the cornice.
-    block(g, x, z, .025, .026, .939, .948, .004, steel, .74, 1.56)
-    block(g, x, z, .029, .029, .947, .967, .004, steel, 1.47, .6)
-    block(g, x, z, .025, .026, .966, .973, .004, steel, .94, 1.61)
-    block(g, x, z, .014, .014, .972, .994, .003, steel, .75, 1.6)
+    block(g, x, z, .025, .026, .939, .948, .74, 1.56)
+    block(g, x, z, .029, .029, .947, .967, 1.47, .6)
+    block(g, x, z, .025, .026, .966, .973, .94, 1.61)
+    block(g, x, z, .014, .014, .972, .994, .75, 1.6, .003)
     lamp(g, x - .012, .991, z + .005, .009)
   }
   for (const [y, h] of beams) crossbeam(g, x, y, h, shaftWidth(y))
@@ -131,7 +129,7 @@ function roadway(g) {
 
   // Open Warren trusses on both edges of the road. Transverse floor beams
   // and the dark return truss are visible through the bright diagonals.
-  for (const { a, b, bays } of sections) {
+  for (const [a, b, bays] of sections) {
     const pitch = (b - a) / bays
     for (let i = 0; i < bays; i++) {
       const x = a + i * pitch, mid = x + pitch / 2
@@ -154,7 +152,7 @@ function roadway(g) {
 
 // Sweep a hexagonal section around a parabolic cable. The top ridge
 // catches a long gold glint, with a darker second cable across the road.
-function cable(g, side, { a, b, bays, lights, low, lowAt }) {
+function cable(g, side, [a, b, bays, lights, lowAt, low = deck + .006]) {
   const z = side * halfWidth, lit = side === lights
   const curve = (saddle - low) / Math.max(lowAt, 1 - lowAt) ** 2
   const inks = lit

@@ -38,11 +38,16 @@ def webp(image, name, **options):
 def prepare_images():
     from PIL import Image, ImageFilter
 
+    def export(source, edge=None, quality=76, name=None):
+        with Image.open(ASSETS / f"{source}.webp") as image:
+            if edge:
+                image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+            webp(image, name or Path(source).name, quality=quality)
+
     # About uses two separately composed landscapes. The wide panorama
     # also provides the artwork for the sharing card.
     for name in ("panorama", "panorama-phone"):
-        with Image.open(ASSETS / f"level/{name}.webp") as painting:
-            webp(painting, name, quality=60)
+        export(f"level/{name}", quality=60)
 
     # Three different paper ridges move past one another as the camera turns.
     # Trim faint edge noise in alpha after scaling so the cuts stay sharp.
@@ -58,54 +63,48 @@ def prepare_images():
             ))
             webp(ridge, name if width == edge else name + "-small", quality=quality)
 
-    # Long edge and WebP quality for the hiker and painted sky details.
-    # Keep the walking strips at native resolution.
-    images = {
-        "hello": (476, 76), "walk": (476, 76), "summit": (476, 76),
-        "level/sun": (340, 76), "level/cloud": (350, 78),
-        "level/sidewalk": (2664, 68), "level/ascent": (2664, 68), "level/stride": (2664, 68),
-    }
-    for name, (edge, quality) in images.items():
-        source = "level/summit-night" if name == "summit" else name
-        image = Image.open(ASSETS / f"{source}.webp")
-        image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
-        webp(image, Path(name).name, quality=quality)
+    # Use the same full-size masters for the portraits and their shadows.
+    portraits = {"hello": "hello", "walk": "walk", "summit": "level/summit-night"}
+    for name, source in portraits.items():
+        export(source, 476, name=name)
+    # Keep the walking strips at native resolution, in shadow-atlas order.
+    strips = ("level/stride", "level/ascent", "level/sidewalk")
+    for source in strips:
+        export(source, 2664, 68)
 
+    export("level/cloud", 350, 78)
     # Most phones show the sun at about 65 CSS pixels on the opening climb.
     # Size each copy directly from the master to keep the fine rays intact.
-    sun = Image.open(ASSETS / "level/sun.webp")
-    sun.thumbnail((224, 224), Image.Resampling.LANCZOS)
-    webp(sun, "sun-small", quality=76)
+    export("level/sun", 340)
+    export("level/sun", 224, name="sun-small")
 
     # The lit character lives in the page. A tiny alpha-only copy of each
     # pose lets the same moving sunlight project it onto slopes and bridges.
     cell = (94, 120)
     columns = 13
-    masks = Image.new("RGBA", (columns * cell[0], 3 * cell[1]))
+    masks = Image.new("L", (columns * cell[0], 3 * cell[1]))
     index = 0
-    for name in ("hello", "walk", "summit", "stride", "ascent", "sidewalk"):
-        folder = ASSETS if name in ("hello", "walk", "summit") else ASSETS / "level"
-        sheet = Image.open(folder / (name + ".webp"))
+    for path in (*portraits.values(), *strips):
+        with Image.open(ASSETS / f"{path}.webp") as image:
+            sheet = image.getchannel("A")
         cells = 12 if sheet.width > sheet.height else 1
         width = sheet.width // cells
         for frame in range(cells):
             source = sheet.crop((frame * width, 0, (frame + 1) * width, sheet.height))
-            alpha = source.getchannel("A").resize(cell, Image.Resampling.LANCZOS)
-            x, y = (index % columns) * cell[0], (index // columns) * cell[1]
-            patch = Image.new("RGBA", cell)
-            patch.putalpha(alpha.point(lambda v: 255 if v > 120 else 0))
-            masks.paste(patch, (x, y))
+            alpha = source.resize(cell, Image.Resampling.LANCZOS)
+            masks.paste(alpha, (index % columns * cell[0], index // columns * cell[1]))
             index += 1
-    webp(masks, "postures", lossless=True)
+    atlas = Image.new("RGBA", masks.size)
+    atlas.putalpha(masks.point(lambda v: 255 if v > 120 else 0))
+    webp(atlas, "postures", lossless=True)
 
     # Lossless 144px tiles in CSS order: squirrel, school, mill, viaduct, balloon, gull.
-    webp(Image.open(ASSETS / "props/stamps.webp"), "stamps", quality=80)
+    export("props/stamps", quality=80)
 
-    # These repeating textures have no features that need to cross a tile.
-    # Keep both paper colors and quantize only the very faint alpha channel.
-    grain = Image.open(ASSETS / "props/grain.webp").crop((0, 0, 128, 128))
-    grain.putalpha(grain.getchannel("A").point(lambda a: 6 * round(a / 6)))
-    webp(grain, "grain", lossless=True)
+    # Keep both paper colors and quantize only the grain tile's faint alpha.
+    with Image.open(ASSETS / "props/grain.webp") as grain:
+        grain.putalpha(grain.getchannel("A").point(lambda a: 6 * round(a / 6)))
+        webp(grain, "grain", lossless=True)
     fiber = Image.open(ASSETS / "fiber.webp").crop((0, 0, 128, 128))
     webp(fiber, "fiber", quality=90)
 
@@ -178,8 +177,8 @@ def prepare_fonts(check=False):
     display = base | trail.display | about.display
     # trail.js uses data-label or the chapter heading for the current stop and list.
     pen = base | trail.display | trail.notes | about.notes | {"·"}
-    # Keep URL punctuation for print and both slashes for Nunito's measured spacing.
-    body = pen | trail.body | about.body | set("'/:.-?=\u2044")
+    # The sharing card uses a bullet. Print uses URL punctuation and both slashes.
+    body = pen | trail.body | about.body | set("•'/:.-?=\u2044")
 
     pending = {}
     errors = []

@@ -1,4 +1,4 @@
-import { surface } from './railway-geometry.js'
+import { painted, surface, TAU } from './scenery/craft.js'
 import { createPainter } from './painter.js'
 import { createSun } from './light.js'
 import { createRailway } from './railway.js'
@@ -6,16 +6,11 @@ import * as THREE from 'three'
 import { createLandmarks } from './scenery/landmarks.js'
 import { createMotion } from './scenery/motion.js'
 import { createFraming } from './framing.js'
-import { cameraBearing, deckHeight, length, lerp, path, routeDirection, sampleGrid, slope, smooth, TAU, texas, trailScale } from './route.js'
+import { cameraBearing, deckHeight, length, lerp, path, routeDirection, sampleGrid, slope, smooth, texas, trailScale } from './route.js'
 
 function landscape(scene, tiles, scale) {
-  const terrain = []
-  for (const { positions, colors, indices, origin, bounds, drift, firstCaster, ranges } of tiles) {
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true))
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1))
-    const mesh = surface(geometry, { drawRanges: [], castRanges: [] })
+  return tiles.map(({ positions, colors, indices, origin, bounds, drift, firstCaster, ranges }) => {
+    const mesh = painted(positions, colors, indices, { drawRanges: [], castRanges: [] })
     mesh.position.fromArray(origin)
     mesh.scale.fromArray(scale)
     mesh.updateMatrix()
@@ -32,20 +27,19 @@ function landscape(scene, tiles, scale) {
     }
     const center = box.getCenter(new THREE.Vector3())
     const half = box.getSize(new THREE.Vector3()).multiplyScalar(.5)
-    terrain.push({ mesh, center, half, slide, firstCaster, ranges })
     scene.add(mesh)
-  }
-  return terrain
+    return { mesh, center, half, slide, firstCaster, ranges, count: indices.length }
+  })
 }
 
+const fieldTangent = fov => Math.tan(fov * (Math.PI / 360))
+
 export function createWorld(graphics, repaint, { tiles, heights, scale }, reduced, schedule = repaint) {
-  const { context } = graphics
   const renderer = createPainter(graphics, repaint)
   const scene = new THREE.Group()
   // The root never moves. Avoid forcing every static tile to rebuild its
   // world matrix. The boat still marks its own matrix when it slides.
   scene.matrixAutoUpdate = false
-  const sun = createSun()
   // Render the walker's silhouette only to the sun's depth buffer. The
   // full-color portrait stays sharp in the DOM even at lower 3D resolution.
   const mask = new Image()
@@ -57,16 +51,16 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
   scene.add(silhouette)
   const camera = new THREE.PerspectiveCamera(41, 1, .08, 72)
   camera.rotation.order = 'YXZ'
-  const { surfaceAt } = sampleGrid(heights)
   const terrain = landscape(scene, tiles, scale)
   const view = new THREE.Frustum()
+  const sun = createSun(camera, view)
   const railway = createRailway(scene, camera, view, schedule, sun.castsShadow)
   const projection = new THREE.Matrix4()
   const feet = new THREE.Vector3()
 
-  const landmarks = createLandmarks(scene, surfaceAt, repaint)
+  const landmarks = createLandmarks(scene, sampleGrid(heights).surfaceAt, repaint)
   const framing = createFraming(repaint)
-  const motion = createMotion(context, reduced, schedule, repaint, railway)
+  const motion = createMotion(graphics.context, reduced, schedule, repaint, railway)
 
   function prepare(position) {
     railway.prepare(position)
@@ -74,11 +68,8 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     framing.prepare(position)
   }
 
-  let wide
-  let baseFov
-  let restTangent
-  let travelScale = 1
-  let slowFrames = 0
+  let wide, baseFov, restTangent, haze
+  let travelScale = 1, slowFrames = 0
   function resize(w, h, narrow) {
     camera.aspect = w / h
 
@@ -86,8 +77,8 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     // needs enough horizontal field of view to keep both sides of the trail.
     wide = smooth(camera.aspect, .47, 1)
     const lens = Math.max(1, .465 / camera.aspect)
-    restTangent = lens * Math.tan(THREE.MathUtils.degToRad(lerp(44, 41, wide) * .5))
-    baseFov = 2 * THREE.MathUtils.radToDeg(Math.atan(restTangent))
+    restTangent = lens * fieldTangent(lerp(44, 41, wide))
+    baseFov = Math.atan(restTangent) * (360 / Math.PI)
     for (const tile of terrain) tile.slide?.(wide)
     landmarks.resize(w, h, wide)
     framing.resize(w, h, narrow)
@@ -114,8 +105,8 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
   // A plane containing a whole tile cannot reject any of its ranges.
   // Keep only the planes cutting the tile for the finer pass.
   const cuts = []
-  function collectRanges(tile, planes, runs, first = 0) {
-    const { center, half, ranges } = tile
+  function collectRanges({ center, half, ranges, count }, planes, runs, first = 0) {
+    if (first >= count) return false
     let active = 0
     for (const plane of planes) {
       const { x, y, z } = plane.normal
@@ -126,7 +117,7 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     }
     if (!active) {
       runs[0] = first
-      runs[1] = tile.mesh.geometry.index.count
+      runs[1] = count
       runs.length = 2
       return true
     }
@@ -151,24 +142,20 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     return n > 0
   }
 
-  let haze
-  function render(position) {
-    renderer.render(scene, camera, position, haze, sun.view, framing)
-  }
-
-  function animate(position, now) {
-    if (motion.step(position, now, true)) render(position)
+  function animate(position, now, atRest = true) {
+    const changed = motion.step(position, now, atRest)
+    if (changed || !atRest) renderer.render(scene, camera, position, haze, sun.view, framing)
   }
 
   function move(position, frameTime, actor, now) {
     resolution(frameTime)
     const distance = position * length
     const direction = routeDirection(position)
-    const phase = position < texas ? position / texas : position < 1 ? (position - texas) / (1 - texas) : position % 1
+    const phase = (position < 1 ? position / texas : position) % 1
     const arc = Math.sin(phase * Math.PI) ** 2
     const summit = smooth(position, 6.38, 6.97)
-    const east = path(distance) * trailScale
-    const depthAlongTrail = distance * trailScale
+    const elevation = slope(distance) + deckHeight(distance)
+    feet.set(-path(distance) * trailScale, elevation + .058, -distance * trailScale)
     const turn = direction === -1 ? .19 * (1 - wide) * arc * (1 - smooth(position, 3.37, 3.66)) : 0
     const crossing = railway.framing(position, wide)
     const bearing = lerp(cameraBearing(position) + turn, crossing.bearing, crossing.align)
@@ -179,7 +166,7 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     const restFoot = lerp(.771, .76, wide) + summit * .032
     const foot = restFoot - arc * (.072 - .052 * (1 - smooth(position, .5, 1))) + crossing.foot
     camera.fov = baseFov + arc * 3
-    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    const tangent = fieldTangent(camera.fov)
     const restAngle = -.021 + summit * .094 + Math.atan((restFoot - .5) * 2 * restTangent)
     const height = lerp(baseRadius * Math.tan(restAngle) + arc * lerp(2.55, 2.3, wide), crossing.height, crossing.lift)
     const pitch = Math.atan2(height, radius) - Math.atan((foot - .5) * 2 * tangent)
@@ -188,23 +175,18 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     const sweep = position >= texas && position < 1 ? .78 / Math.max(1, camera.aspect) : .78
     const side = lateral * (1 - arc) + sweep * direction * arc * Math.cos(phase * Math.PI)
     const shift = radius * tangent * camera.aspect * side * (1 - crossing.align)
-    camera.position.set(
-      -east + radius * Math.sin(bearing) + shift * Math.cos(bearing),
-      slope(distance) + deckHeight(distance) + .05 + height,
-      -depthAlongTrail + radius * Math.cos(bearing) - shift * Math.sin(bearing)
-    )
+    const x = Math.sin(bearing), z = Math.cos(bearing)
+    camera.position.set(feet.x + radius * x + shift * z, elevation + .05 + height, feet.z + radius * z - shift * x)
     camera.rotation.set(-pitch, bearing, .026 * Math.sin(position * TAU) * arc * direction)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    feet.set(-east, slope(distance) + deckHeight(distance) + .058, -depthAlongTrail)
-    sun.place(position, bearing, camera, feet, view)
+    sun.place(position, feet, x, z)
     for (const tile of terrain) {
       const { mesh, firstCaster } = tile
       const { style } = mesh
       style.hidden = !collectRanges(tile, view.planes, style.drawRanges)
-      style.cast = mesh.geometry.index.count > firstCaster
-        && collectRanges(tile, sun.planes, style.castRanges, firstCaster)
+      style.cast = collectRanges(tile, sun.planes, style.castRanges, firstCaster)
       mesh.visible = !style.hidden || style.cast
     }
     motion.begin()
@@ -226,8 +208,7 @@ export function createWorld(graphics, repaint, { tiles, heights, scale }, reduce
     const pan = Math.sin(yaw) * (.42 + .36 * smooth(position, .038, .293))
     const lens = { across: .5 + feet.x * .5, down: .5 - feet.y * .5, pan, horizon, arc, summit }
     framing.place(position, lens, motion.include)
-    motion.step(position, now)
-    render(position)
+    animate(position, now, false)
     return lens
   }
   return { resize, move, animate, prepare, pause: motion.pause }

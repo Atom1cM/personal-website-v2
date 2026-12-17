@@ -1,13 +1,12 @@
-import { lerp, TAU } from '../route.js'
-import { animated, between, circle, craft, group, shift } from './craft.js'
+import { lerp } from '../route.js'
+import {
+  adjacent, animated, between, board, circle, craft, endPanel, facet, group, models, radial, shift, sides, strip, TAU
+} from './craft.js'
 
 const { cos, sin } = Math
-const sides = [-1, 1]
 const bark = 0x53271e, umber = 0x743522, cedar = 0xa74428
 const oak = 0xc27538, straw = 0xffca72, honey = 0xe79c48
 const spruce = 0x103b38, slate = 0x164b49, iron = 0x253233
-
-const strip = (a, b, i, j = i + 1) => [a[i], b[i], b[j], a[j]]
 
 // The pinnae fan out along a bowed central rib. The last pair folds
 // towards the tip while the first pair hangs down over the edge of the pot.
@@ -15,12 +14,12 @@ function frond(g, x, y, z, dx, dy, dz, ink, pairs = 7) {
   const span = Math.hypot(dx, dy, dz)
   const bend = .32 * Math.abs(dx) + .1 * span
   const along = t => [x + dx * t, y + dy * t + bend * 4 * t * (1 - t), z + dz * t + span * .08 * t * (1 - t)]
-  const gradient = t => dy + bend * (4 - 8 * t)
-  const rib = (t, side, drop = 0) => {
-    const slope = gradient(t)
-    const r = side * (.023 - .016 * t) * span / Math.hypot(dx, slope)
-    return shift(along(t), -slope * r, dx * r, .012 * span - drop)
+  // Measure both the edges and leaflet tips in the local frame of the rib.
+  const offset = (t, ahead, out, lift) => {
+    const slope = dy + bend * (4 - 8 * t), length = Math.hypot(dx, slope)
+    return shift(along(t), (dx * ahead - slope * out) / length, (slope * ahead + dx * out) / length, lift)
   }
+  const rib = (t, side, drop = 0) => offset(t, 0, side * (.023 - .016 * t) * span, .012 * span - drop)
   for (let i = 0; i <= pairs; i++) {
     const a = i / (pairs + 1), b = (i + 1) / (pairs + 1)
     g.face(0xb2cc48, [rib(a, -1), rib(a, 1), rib(b, 1), rib(b, -1)], .56 + a * .5, .73 + b * .5)
@@ -29,15 +28,11 @@ function frond(g, x, y, z, dx, dy, dz, ink, pairs = 7) {
       const blade = t => rib(t, side * (.62 + 4.1 * sin(t * Math.PI)), span * .043)
       g.face(ink, [rib(a, side), rib(b, side), blade(b), blade(a)], .89, side < 0 ? .57 : 1.16)
       const t = a + side * .013
-      const slope = gradient(t)
-      const length = Math.hypot(dx, slope)
       const fan = sin(.22 + t * 2.87) ** .65
       const out = side * span * fan * .164
       const ahead = span * (.085 + .087 * fan)
-      const base = along(t)
-      const tip = shift(base, (dx * ahead - slope * out) / length, (slope * ahead + dx * out) / length,
-        span * (.03 * side + .05 * (1 - t)))
-      g.leaf(ink, base, tip, span * (.053 + .086 * fan), side * (.54 - .36 * t), span * .024)
+      const tip = offset(t, ahead, out, span * (.03 * side + .05 * (1 - t)))
+      g.leaf(ink, along(t), tip, span * (.053 + .086 * fan), side * (.54 - .36 * t), span * .024)
     }
   }
   g.leaf(ink, along(.82), along(1.056), span * .087, -.3, span * .025)
@@ -92,18 +87,16 @@ function fiddlehead(g, x, y, z, h, direction) {
     const a = i * TAU / 12, r = .161 - i * .008
     path.push([.205 - r * cos(a), .839 + r * sin(a)])
   }
-  let last
-  path.forEach(([u, v], i) => {
-    const p = path[Math.max(0, i - 1)], q = path[Math.min(path.length - 1, i + 1)]
+  const rows = path.map(([u, v], i) => {
+    const p = path[i - 1] ?? path[i], q = path[i + 1] ?? path[i]
     const dx = q[0] - p[0], dy = q[1] - p[1]
     const scale = .044 * (1 - .024 * i) / Math.hypot(dx, dy)
-    const row = [-1, 0, 1].map(s => [x + (u - dy * scale * s) * h * direction,
+    return [-1, 0, 1].map(s => [x + (u - dy * scale * s) * h * direction,
       y + (v + dx * scale * s) * h, z + h * (.004 * i + (s ? 0 : .037))])
-    if (last) {
-      g.face(0xd3d64a, strip(last, row, 0), .72, 1.17)
-      g.face(0x91ad31, strip(last, row, 2, 1), .72, 1.17)
-    }
-    last = row
+  })
+  adjacent(rows, (a, b) => {
+    g.face(0xd3d64a, strip(a, b, 0), .72, 1.17)
+    g.face(0x91ad31, strip(a, b, 2, 1), .72, 1.17)
   })
 }
 
@@ -132,8 +125,7 @@ function trillium(g, x, y, z, size, tilt) {
   g.oval(0xffb422, [x, y, z + size * .14], [size * .223, size * .223, size * .13], 7, 4)
 }
 
-function swordfern() {
-  const g = craft()
+function swordfern(g) {
   crag(g, -.47, -.06, -.042, .496, .542, .31, 5, 0x83a132)
   crag(g, -.027, -.06, -.159, .404, .586, .305, 8, 0x91ab35)
   crag(g, .201, -.06, .046, .464, .465, .232, 3, 0x73962e)
@@ -172,226 +164,220 @@ function swordfern() {
   trillium(g, .208, .688, .052, .147, .221)
   trillium(g, -.047, .593, .146, .107, -.112)
   trillium(g, -.004, .7, .117, .077, .42)
-  return g.mesh()
 }
 
+// The far bank slopes into the bend. Each section follows the same fault
+// from the submerged foot, under the overhang, up to the wooded shoulder.
 function cascadeBanks(g) {
-  // Recess the upper pool into the cliff. The lower shelf steps forward
-  // and to the left, with a tooth of rock breaking through its spillway.
-  for (const rock of [
-    [.006, -.061, -.323, .408, .794, .198, 1], [-.098, -.057, -.139, .426, .474, .24, 3],
-    [-.035, -.053, .102, .079, .408, .089, 6], [-.317, -.06, -.182, .195, .707, .19, 2, 0x809e31],
-    [-.462, -.056, -.022, .192, .49, .16, 4, 0x799831], [-.535, -.063, .124, .17, .32, .14, 8, 0x76932c],
-    [-.54, -.058, .264, .131, .204, .091, 2], [.335, -.062, -.211, .241, .881, .239, 5, 0x91ae36],
-    [.413, -.052, -.026, .217, .636, .219, 9, 0x739532], [.295, -.065, .012, .245, .527, .177, 4, 0x8ba236],
-    [.33, -.063, .131, .245, .347, .182, 1, 0x799e34], [.377, -.057, .243, .183, .204, .128, 5, 0x8eac39],
-    [.189, -.056, .266, .106, .148, .095, 9], [.5, -.055, .178, .105, .152, .102, 6]
-  ]) crag(g, ...rock)
-  const lime = 0x97ba36, leaf = 0x579335
-  for (const blade of [
-    [-.343, .554, -.099, -.153, .105, .032, leaf],
-    [-.288, .59, -.177, .091, .139, -.052, 0x669e3b],
-    [-.462, .364, .026, -.146, .1, .052, leaf],
-    [.336, .774, -.228, -.163, .116, -.028, lime],
-    [.321, .775, -.14, -.153, .046, .053, leaf],
-    [.362, .769, -.123, .057, .126, .028, 0x7daa38],
-    [.333, .774, -.226, .113, .143, -.025, leaf],
-    [.411, .778, -.122, .221, .057, .013, 0x6d9c33],
-    [.322, .447, .033, .183, .134, .025, lime],
-    [.327, .438, .119, -.144, .069, .046, leaf],
-    [.418, .498, -.038, .175, .053, .015, leaf],
-    [.269, .231, .224, -.156, .066, .024, leaf],
-    [.326, .2, .233, .139, .078, .025, 0x7bad32],
-    [.309, .235, .163, -.081, .149, .032, lime],
-    [.348, .224, .177, .172, .047, .051, leaf]
-  ]) frond(g, ...blade, 6)
-  for (const plant of [
-    [-.322, .607, -.047, .119], [-.47, .406, .062, .104], [-.548, .236, .182, .098],
-    [.433, .755, -.053, .105], [.254, .427, .121, .114], [.403, .47, .133, .082],
-    [.445, .488, .067, .095], [.192, .246, .164, .088], [.296, .219, .212, .076],
-    [.173, .042, .326, .082], [.478, .051, .257, .091]
-  ]) rosette(g, ...plant)
-  fiddlehead(g, -.312, .576, -.043, .138, -1)
-  fiddlehead(g, .307, .429, .102, .105, -1)
-  fiddlehead(g, .402, .725, -.022, .128, -1)
-  for (const [x, y, z] of [[.286, .81, -.058], [.324, .218, .274], [.403, .197, .263]]) {
-    rosette(g, x, y - .053, z - .023, .083)
-    g.leaf(0x397133, [x, y - .061, z - .03], [x + .034, y + .062, z - .019], .068)
-    for (let i = 0; i < 3; i++) {
-      const a = i * TAU / 3
-      const point = [x + .019 * cos(a), y + .019 * sin(a), z + .011 * i]
-      g.oval(i === 1 ? 0xf16023 : 0xce3019, point, [.019, .021, .019], 6, 3)
-      g.face(0xffc754, [shift(point, -.011, .005, .015), shift(point, 0, .013, .012), shift(point, -.001, .003, .02)])
-    }
-  }
-}
-
-const ice = 0xf4ffec, mist = 0xc2f3e6, surf = 0x86ded8, teal = 0x319eb1
-const upper = { x: -.194, y: .707, z: -.06, width: .354 }
-const lower = { x: -.427, y: .389, z: .145, width: .514 }
-const drop = .254, drift = -.069, reach = .081
-
-function curtain(g, tier) {
-  const { x, y, z, width } = tier
-  const seams = [0, .032, .08, .112, .174, .207, .254, .327, .362, .416, .497,
-    .546, .592, .647, .688, .775, .813, .869, .928, .958, 1]
-  const inks = [teal, mist, ice, surf, 0x43b9c6, ice, surf, 0x54c2cc, mist, 0x95e1d3,
-    ice, 0x66cbd3, surf, 0x48b5c0, 0x277e97, mist, teal, 0x4abec8, ice, 0x228297]
-  // The current rounds the crest, fans across the drop, then kicks
-  // forward into the next pool. Alternate ridges pick up the sun.
-  const profile = [
-    [.08, .067, -.236], [.049, .066, -.122], [.027, .06, -.067],
-    [.009, .046, -.026], [0, 0, 0], [-.012, -.086, .027],
-    [-.037, -.182, .058], [drift, -drop, reach],
-    [-.088, tier === upper ? -.276 : -.325, .136], [-.113, tier === upper ? -.281 : -.363, .188]
+  const edge = [
+    [-.86, .041, -.42], [-.58, .196, -.38], [-.37, .37, -.42], [-.29, .68, -.47],
+    [-.2, .734, -.403], [-.098, .843, -.472], [-.052, .748, -.51], [.087, .714, -.539],
+    [.217, .73, -.527], [.261, .869, -.408], [.38, .897, -.361], [.487, .98, -.415],
+    [.69, .932, -.34], [.761, .795, -.231], [.993, .768, -.317], [1.12, .62, -.14],
+    [1.32, .564, -.037], [1.45, .33, -.051], [1.73, .19, .021], [1.88, -.02, -.12]
   ]
-  const columns = seams.map((seam, i) => {
-    const wave = sin(i * 13.57) * .009
-    return profile.map(([u, v, d], row) => [
-      x + width * seam + u + sin(i * .624 + row * 1.324 + y * 6) * .013,
-      y + v + wave * .62, z + d + (i % 2 ? .009 : -.004) + wave * .37])
+  const wall = edge.map(([x, y, z], i) => {
+    const fold = sin(i * 2.76), slant = cos(i * 4.1)
+    return [[x, -.16, z + .11], [x - .062, .34 * y, z + .034 * slant],
+      [x - .023, .7 * y + .04 * fold, z - .042], [x, y - .056 - .024 * slant, z - .012],
+      [x, y - .032, z + .014], [x + .016, y, z - .042], [x + .082, y + .044 * fold, z - .33],
+      [x + .17, -.14, z - 1.06]]
   })
-  const shades = [.72, .98, 1.22, 1.04, .96, 1.08, .84, 1.1, 1.19, .94]
-  for (let i = 0; i < inks.length; i++) {
+  adjacent(wall, (a, b, i) => {
+    const rock = [0x465347, 0x365450, 0x515e51, 0x626653][i % 4]
+    const moss = [0x39764a, 0x527f3a, 0x698e40][i % 3]
+    g.face(0x273f3c, strip(a, b, 0), .43, 1)
+    g.face(rock, [a[1], b[1], a[2]], .82, 1.11)
+    g.face(rock, [b[1], b[2], a[2]], .62, 1.23)
+    g.face(rock, strip(a, b, 2), .89, .56)
+    g.face(0x293d24, strip(a, b, 3), .75, 1.15)
+    g.face(moss, strip(a, b, 4), .74, 1.18)
+    g.face(moss, strip(a, b, 5), 1.14, .83)
+    g.face(0x427345, strip(a, b, 6), .89, .62)
+  })
+
+  // A ledge splits the stream. The broken ends step down to half-sunken
+  // stones in the shallows, with a dark wet face below each patch of moss.
+  for (const [x, y, z, w, d, moss] of [
+    [-.026, .263, -.354, .344, .208], [.054, .278, -.115, .054, .075],
+    [-.624, .163, -.249, .243, .159, 0x547f40], [-.68, .044, -.05, .151, .12],
+    [-.168, .53, -.383, .121, .16, 0x59863c], [.475, .76, -.315, .138, .12, 0x819539],
+    [-.285, .542, -.341, .143, .193, 0x789633], [-.423, .298, -.209, .122, .169, 0x669535],
+    [-.334, .182, -.112, .107, .171, 0x799a3a], [-.451, .099, -.051, .11, .138, 0x516f3e],
+    [-.352, .043, .097, .077, .067], [.402, .62, -.27, .18, .177, 0x638935],
+    [.627, .475, -.159, .248, .155, 0x6d9335], [.301, .355, -.186, .131, .167, 0x87a637],
+    [.393, .179, .004, .19, .122, 0x799636], [.293, .067, .103, .108, .074],
+    [.497, .081, .178, .098, .091], [.707, .261, .053, .205, .174, 0x668c37],
+    [.907, .419, -.107, .216, .25, 0x5d8c42], [1.21, .23, .107, .32, .17, 0x497b42],
+    [.946, .113, .209, .171, .142, 0x59793d], [.715, .045, .284, .079, .046]
+  ]) crag(g, x, -.135, z, w, y + .135, d, Math.round(w * 100), moss)
+
+  for (const [x, y, z, r] of [
+    [-.19, .716, -.475, .107], [-.27, .483, -.299, .145], [-.435, .249, -.148, .115],
+    [.322, .851, -.444, .169], [.537, .923, -.466, .138], [.397, .563, -.194, .188],
+    [.663, .432, -.127, .108], [.339, .31, -.154, .107], [.469, .144, .021, .142],
+    [.818, .233, .112, .142], [.972, .354, -.027, .189], [1.27, .181, .16, .134]
+  ]) {
+    rosette(g, x, y, z, r * .64)
+    for (const side of sides) frond(g, x, y, z, side * r, r * (.56 + side * .28), .041,
+      side > 0 ? 0x649433 : 0x91ad38, 4)
+  }
+  rosette(g, -.662, .13, -.204, .095)
+  rosette(g, 1.035, .084, .242, .113)
+  trillium(g, .376, .259, .088, .047, .3)
+  trillium(g, .444, .24, .096, .032, -.16)
+  fiddlehead(g, -.326, .468, -.238, .142, -1)
+  fiddlehead(g, .58, .408, -.092, .159, 1)
+}
+
+const foam = 0xc0ead9, mist = 0x91d5c6, jade = 0x5abbaf, teal = 0x288291
+
+// Follow a single stream from the run above the lip to the plunge pool.
+// The water keeps its forward speed as gravity stretches the falling sheet.
+function spill(bank, glints, x, y, z, width, dx, fall, dz, phase) {
+  const large = fall > .4
+  const seams = [-.5, -.463, -.397, -.312, -.241, -.193, -.06, .018, .144, .23, .304, .357, .44, .5]
+  const inks = [teal, jade, mist, jade, 0xa7dfcd, 0x41a9ae, 0x7dcfbd, mist, 0x48afa9, teal, mist, jade, 0x246d78]
+  const profile = [-.86, -.39, -.12, 0, .22, .47, .73, .91, 1.055]
+  const columns = seams.map((u, i) => profile.map((t, j) => {
+    const rush = Math.max(0, t)
+    const fold = sin(i * 5.72 + phase) * .009 + .004 * sin(i + j * 1.7)
+    return [x + dx * t + width * u * (1 + .18 * t) + fold * rush,
+      y - fall * t * (t < 0 && large ? .037 : .18 + .82 * rush) + fold * .76,
+      z + dz * t + (i % 2 ? .006 : -.003) + fold - u * .027]
+  }))
+  const light = [.74, .93, 1.12, 1.06, .91, 1.1, .86, 1.16, .94]
+  adjacent(columns, (a, b, i) => {
     for (let k = 0; k < profile.length - 1; k++) {
-      if (tier === lower && i === 14 && k >= 3) continue
-      const ink = k === 0 ? 0x399eab : k === 2 && i % 4 !== 0 ? ice : inks[i]
-      const face = strip(columns[i], columns[i + 1], k)
-      g.face(ink, face, shades[k], shades[k + 1])
-      if (k >= 3 && k < 8 && (k + i * 3) % 5 === 2) {
-        const split = (end, t) => shift(between(face[0], face[end], t), 0, 0, .002)
-        g.face(i % 3 ? ice : teal, [split(1, .08), split(1, .76), split(2, .94)])
+      const tone = k === 0 ? teal : k === 2 ? (i % 3 ? mist : foam) : inks[i - 1]
+      bank.face(tone, strip(a, b, k), light[k], light[k + 1])
+      if (k > 2 && k < 7 && (i + k) % 4 === 0) {
+        const pin = (from, to, t) => shift(between(from, to, t), 0, 0, .002)
+        bank.face(i % 3 ? foam : teal, [pin(a[k], b[k], .1), pin(a[k], b[k], .65), pin(a[k], b[k + 1], .93)])
       }
     }
+  })
+  for (const edge of [columns[0], columns.at(-1)]) {
+    const back = edge.map(p => shift(p, 0, -.04, -.065))
+    for (let i = 0; i < edge.length - 1; i++) bank.face(0x18677a, strip(back, edge, i), .67, 1.12)
   }
-  for (const i of tier === lower ? [0, 14, 15, 20] : [0, 20]) {
-    const edge = columns[i], back = edge.map(p => shift(p, .012, -.049, -.077))
-    for (let k = i === 14 || i === 15 ? 3 : 0; k < 8; k++) {
-      g.face(0x1a758e, [back[k], back[k + 1], edge[k + 1], edge[k]], .49, 1.1)
-    }
-  }
-  // White seams caught along the top fold, interrupted over dark flumes.
-  for (const [i, j] of [[0, 8], [9, 13], [15, 19]]) {
-    const a = columns[i][2], b = columns[j][2]
-    g.face(ice, [[a[0], y + .069, a[2]], [b[0], y + .069, b[2]],
-      [a[0] + .052, y + .066, a[2] + .023]])
+
+  // Independent, staggered glints share a small position buffer. Taper
+  // each stroke to nothing at both ends of its run before it wraps.
+  const count = large ? 21 : 12
+  const start = glints.length
+  for (let i = 0; i < count; i++) {
+    const u = (i + .5) / count - .5
+    const speed = (large ? 1.42 : 2.07) + .24 * sin(i * 17)
+    glints.push((p, seconds) => {
+      const t = (seconds * speed + phase + i * .618) % 1
+      const a = x + dx * t + width * u * (1 + .18 * t)
+      const b = y - fall * t * (.18 + .82 * t)
+      const c = z + dz * t + .017 - u * .027
+      const r = sin(Math.PI * t) * (.0038 + i % 3 * .0015)
+      const h = r * (12 + i % 4 * 3)
+      const v = fall * (.18 + 1.64 * t) * h
+      const k = 4 * (start + i)
+      p.setXYZ(k, a - r, b, c)
+      p.setXYZ(k + 1, a - dx * h, b + v, c - dz * h)
+      p.setXYZ(k + 2, a + r, b, c)
+      p.setXYZ(k + 3, a + dx * h, b - v, c + dz * h)
+    })
   }
 }
 
-function current(tier, period, phase) {
+// Froth gathers at the base of each drop. The low front edge spreads
+// across the pool while individual beads of spray arc back into it.
+function plunge(g, glints, x, y, z, width, height, steps = 19) {
+  const rows = []
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const a = x + width * (t - .5), depth = z + height * .28 * sin(i * 2.4)
+    if (!i || i === steps) {
+      rows.push([[a, y, depth]])
+      continue
+    }
+    const h = height * (.81 + .32 * cos(i * 5.2) + .24 * sin(i * 7.8)) * sin(Math.PI * t) ** .47
+    rows.push([[a, y, depth - h], [a + h * .22 * sin(i), y + h, depth],
+      [a, y + h * .38, depth + h * .64], [a, y, depth + height * (1 + .64 * cos(i))]])
+    if (!glints || i % 3 === 2) continue
+    const k = 4 * glints.length
+    glints.push((p, seconds) => {
+      const f = (seconds * (1.46 + .27 * sin(i * 8)) + t * 4.76 + width) % 1
+      const u = a + (2 * t - 1) * f * height
+      const v = y + h * f * (1 - f) * 7.6
+      const d = depth + height * f * 1.58
+      const r = height * .129 * sin(f * Math.PI)
+      p.setXYZ(k, u - r, v, d)
+      p.setXYZ(k + 1, u, v + r * 1.39, d)
+      p.setXYZ(k + 2, u + r, v, d)
+      p.setXYZ(k + 3, u, v - r * 1.58, d)
+    })
+  }
+  adjacent(rows, (a, b, i) => {
+    g.face(jade, strip(a, b, 0), .91, 1.23)
+    g.face(i % 3 ? foam : mist, strip(a, b, 1), 1.08, .93)
+    g.face(i % 3 ? mist : jade, strip(a, b, 2), 1.08, .88)
+  })
+}
+
+// Broken reflections curve away from the rocks. The wash narrows and
+// follows the channel downstream, just above the sloping river surface.
+function outwash() {
   const g = craft()
-  for (let i = 0; i < 14; i++) {
-    const u = (i + .42) / 14
-    if (tier === lower && u > .68 && u < .78) continue
-    const x = tier.width * u
-    const y = .035 * sin(11 * i + phase)
-    const r = .004 + .003 * (i % 3)
-    const h = .016 + .009 * (i % 4)
-    const at = (s, t) => [x + s * r - t * h * drift / drop, y + h * t, 0]
-    g.face(i % 4 === 1 ? teal : ice, [at(-.7, -.2), at(0, -1), at(.52, .3), at(.33, 1)], .97, 1.25)
-  }
-  const streaks = g.mesh(false)
-  // Scale along the falling sheet, so both ends disappear into it on
-  // each pass. The cusps stay on the surface as the water accelerates.
-  streaks.rotation.x = -Math.atan2(reach, drop)
-  function move(seconds) {
-    const t = seconds / period + phase
-    const a = t - Math.floor(t)
-    const travel = .047 + .919 * a * (.58 + .42 * a)
-    streaks.position.set(tier.x + drift * travel, tier.y - drop * travel, tier.z + reach * travel + .014)
-    streaks.scale.y = sin(a * Math.PI)
-  }
-  return { streaks, move }
-}
-
-function crest(g, x, y, z, r, h, side) {
-  const ring = (u, v, radius) => {
-    const a = x + side * r * u, b = y + h * v, c = z + v * .37 * r
-    return [[a - r * radius, b, c], [a, b, c + r * radius * .74],
-      [a + r * radius, b, c], [a, b, c - r * radius * .7]]
-  }
-  const base = ring(0, 0, 1), neck = ring(.12, .66, .684), lip = ring(.52, .943, .427)
-  const tip = [x + side * r * 1.43, y + h * .893, z + r * .564]
+  const point = (u, d, lift = .004) => [u, lift - u * .006 - d * .01, d]
+  const layers = [0x297e99, 0x369eaa, 0x50b2af, 0x7bcebb]
   for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4
-    g.face(i % 2 ? mist : surf, [base[i], base[j], neck[j], neck[i]], .75, 1.06)
-    g.face(i % 2 ? ice : mist, [neck[i], neck[j], lip[j], lip[i]], .86, 1.16)
-    g.face(ice, [lip[i], lip[j], tip], .94, 1.16)
+    const rim = circle(22, (angle, j) => {
+      const reach = .26 - i * .058 + .017 * sin(j * 4 + i)
+      return point(-.018 + (.367 - .028 * i) * cos(angle), .088 + reach * sin(angle), i * .001)
+    })
+    g.face(layers[i], rim, .91, 1.05)
   }
+  for (const [i, ink] of [mist, 0x82ccbc].entries()) {
+    const radius = .245 + i * .094
+    const arc = (a, r) => point((.33 + i * .014) * cos(a) + .022 * sin(i + 2 * a),
+      .027 + r * sin(a), .007 - i * .0006)
+    for (let j = 1; j < 21; j++) {
+      const a = Math.PI * j / 22, b = a + Math.PI / 22
+      if (cos(j * .85 + 4 * i) > .64 - i * .19) continue
+      const w = .037 + .032 * cos(j * 1.4)
+      g.face(ink, [arc(a, radius), arc(b, radius), arc(b, radius - w), arc(a, radius - .018)])
+    }
+  }
+  // Two broken columns of light below the split in the falls.
+  for (const [x, z, width, ink] of [
+    [-.132, .431, .214, 0x79cdbe], [.164, .442, .146, mist],
+    [-.077, .556, .156, 0x6ac2ba], [.193, .59, .094, jade],
+    [.036, .637, .101, 0x4eabb2], [.202, .724, .093, 0x4aa5b0]
+  ]) {
+    const at = (t, depth) => point(x + t * width, z - .6 * t * width + depth)
+    g.face(ink, [at(-.5, 0), at(.19, -.044), at(.5, .006), at(-.11, .056)], 1.06, .82)
+  }
+  return g.mesh(false)
 }
 
-function froth(g) {
-  const moving = craft()
-  // Fold the wash back into the falling water. A ragged, much lower
-  // edge at the front spreads the impact over the surface of the pool.
-  function wash(x, y, z, width, h, count) {
-    let previous
-    for (let i = 0; i <= count; i++) {
-      const a = x + width * i / count
-      const u = sin(i * 5.58), v = cos(i * 8.89)
-      const rise = h * (.86 + .19 * u + .24 * v) * (i && i !== count ? 1 : .28)
-      const fold = [
-        [a, y, z + h * (1.39 + .29 * v)],
-        [a - .07 * h, y + .41 * rise, z + h * (.79 + .17 * u)],
-        [a + .13 * h * u, y + rise, z + h * .18 * v],
-        [a, y + .24 * rise, z - h * .94]
-      ]
-      if (previous) {
-        g.face(i % 3 ? mist : ice, strip(previous, fold, 0), .74, 1.07)
-        g.face(i % 2 ? ice : mist, [previous[1], fold[1], previous[2]], .97, 1.16)
-        g.face(i % 3 ? mist : surf, [fold[1], fold[2], previous[2]], .92, 1.14)
-        g.face(surf, strip(previous, fold, 2), 1.23, .77)
-      }
-      previous = fold
-    }
-  }
-  wash(-.307, .441, .06, .463, .043, 16)
-  wash(-.63, .009, .317, .743, .096, 24)
-  for (let i = 0; i < 8; i++) {
-    const x = -.259 + i * .051
-    const y = .447 + .006 * sin(i * 3.2)
-    crest(g, x, y - .002, .06, .042, .039 + .02 * sin(7.3 * i), i % 2 ? 1 : -1)
-  }
-  for (let i = 0; i < 11; i++) {
-    const x = -.551 + .059 * i
-    const z = .328 + .024 * cos(i * 9)
-    const h = .077 + .021 * sin(17 * i)
-    crest(g, x, .013, z + .026, .059, h * 1.16, i % 2 ? 1 : -1)
-    if (i % 2 || i === 0 || i === 10) {
-      crest(moving, x, .026, z - .017, .077, .117 + .039 * sin(i * 7), i >= 5 ? 1 : -1)
-      const r = i % 3 ? .007 : .011
-      moving.oval(ice, [x + .027 * sin(i * 4), .114 + h, z], [r, r * 1.74, r], 5, 3, .86 * cos(i * 2))
-    }
-  }
-  // Fractured rings of outwash run out over the lake surface.
-  for (let i = 0; i < 4; i++) {
-    const radius = .304 + i * .064
-    const rim = (a, r) => [-.228 + cos(a) * r, .023 - i * .004, .284 + sin(a) * r * .53]
-    for (let j = 0; j < 15; j++) {
-      const a = j * TAU / 30, b = (j + 1) * TAU / 30
-      if ((j + 2 * i) % 6 === 0) continue
-      g.face([mist, ice, surf, teal][i], [rim(a, radius), rim(b, radius),
-        rim(b, radius - .029), rim(a, radius - .024 - .022 * sin(j))])
-    }
-  }
-  return moving.mesh(false)
-}
-
-function cascade() {
-  const bank = craft()
+function cascade(bank) {
   cascadeBanks(bank)
-  curtain(bank, upper)
-  curtain(bank, lower)
-  const high = current(upper, .76, .19)
-  const low = current(lower, .68, .67)
-  const foam = froth(bank)
-  return animated(group(bank.mesh(), high.streaks, low.streaks, foam), seconds => {
-    high.move(seconds)
-    low.move(seconds)
-    const swell = sin(TAU * seconds / 1.17)
-    foam.scale.y = .89 + .143 * swell + .048 * sin(seconds * 11)
-    foam.position.x = swell * .009
-    foam.position.z = .008 * sin(seconds * 6.8)
+  const glints = [], moving = craft()
+  spill(bank, glints, .1, .781, -.49, .28, -.098, .5, .211, .37)
+  spill(bank, glints, -.107, .257, -.157, .274, -.03, .25, .176, .13)
+  spill(bank, glints, .143, .247, -.15, .137, .021, .24, .171, .58)
+  plunge(bank, glints, .002, .279, -.277, .419, .049)
+  plunge(bank, glints, -.122, .004, .032, .478, .066)
+  plunge(bank, glints, .162, .005, .042, .237, .043)
+
+  // Reserve one quad per glint. The bank encloses their entire flight.
+  const quad = Array(4).fill([0, 0, 0])
+  glints.forEach((_, i) => moving.face(i % 5 ? foam : mist, quad))
+  const rocks = bank.mesh(), streaks = moving.mesh(false), wash = outwash()
+  streaks.geometry.boundingBox.copy(rocks.geometry.boundingBox)
+  const points = streaks.geometry.attributes.position
+  return animated(group(rocks, streaks, wash), seconds => {
+    for (const move of glints) move(points, seconds)
+    points.needsUpdate = true
+    wash.scale.z = 1 + .067 * sin(6.1 * seconds)
+    wash.position.x = .012 * sin(4.8 * seconds)
   })
 }
 
@@ -403,7 +389,6 @@ function waterwheel() {
   const { face, turn, mesh } = craft()
   const count = 16
   const step = TAU / count
-  const polar = (a, r, z) => [r * cos(a), r * sin(a), z]
 
   // A stave is a solid board cut along a radius. The paddle ends stand
   // proud of both rims, so the buckets have depth even seen from below.
@@ -415,14 +400,13 @@ function waterwheel() {
     face(wood, near, .74, 1.23)
     face(umber, far)
     for (let k = 0; k < 4; k++) {
-      const j = (k + 1) % 4
-      face(k === 1 ? honey : wood, [far[k], far[j], near[j], near[k]], .39, k === 2 ? .98 : .69)
+      face(k === 1 ? honey : wood, facet(far, near, k), .39, k === 2 ? .98 : .69)
     }
     if (!grain) return
-    const thread = (t, v) => at(r + (end - r) * t, half * v, front + .001)
-    face(straw, [thread(.08, .82), thread(1, .69), thread(1, .94), thread(.38, .98)])
-    face(0x93441d, [thread(.24, -.13), thread(.52, -.33), thread(.96, -.19), thread(.5, -.12)])
-    face(honey, [thread(.51, .22), thread(.79, .08), thread(.94, .32)])
+    const thread = ([t, v]) => at(r + (end - r) * t, half * v, front + .001)
+    face(straw, [[.08, .82], [1, .69], [1, .94], [.38, .98]].map(thread))
+    face(0x93441d, [[.24, -.13], [.52, -.33], [.96, -.19], [.5, -.12]].map(thread))
+    face(honey, [[.51, .22], [.79, .08], [.94, .32]].map(thread))
   }
 
   for (const side of sides) {
@@ -441,7 +425,7 @@ function waterwheel() {
     stave(a, .2, .27, .015, -.059, .059, i % 2 ? 0xcc8033 : 0xb6692b, true)
     // The iron bolts and the joins between the cut planks rotate with
     // the rim. Taper the grain around each bolt like a little wood knot.
-    const at = (t, r, z = .071) => polar(a + t * step, r, z)
+    const at = (t, r, z = .071) => radial(a + t * step, r, z)
     for (const s of sides) {
       const edge = s * .477
       face(i % 2 ? 0xdd8d3b : 0xc77834,
@@ -460,12 +444,10 @@ function waterwheel() {
     [.084, .02, iron], [.087, .018, bark], [.094, .015, oak], [.094, 0, straw]
   ], 8, true)
   for (let i = 0; i < 4; i++) {
-    const [x, y] = polar(i * TAU / 4, .033)
+    const [x, y] = radial(i * TAU / 4, .033)
     turn('z', x, y, 0, [[.086, .004], [.086, 0, honey]], 5, true)
   }
-  const wheel = mesh()
-  wheel.position.set(...axle)
-  return wheel
+  return mesh()
 }
 
 // A pitch is laid out between two lines in plan. Each course tilts up
@@ -480,10 +462,7 @@ function shingles(g, eave, ridge, rows, columns, shade) {
   g.face(0x0b302f, top, shade * .63)
   g.face(bark, bottom, .53)
   // The projecting ridge timber covers the join between roof decks.
-  for (const i of [0, 1, 3]) {
-    const j = (i + 1) % 4
-    g.face(spruce, [bottom[i], bottom[j], top[j], top[i]], .62, 1.12)
-  }
+  for (const i of [0, 1, 3]) g.face(spruce, facet(bottom, top, i), .62, 1.12)
   for (let row = 0; row < rows; row++) {
     const t = row / rows, next = (row + 1) / rows
     const offset = (row % 2) * .5
@@ -553,13 +532,12 @@ function chimneyAndDormer(g) {
     const seam = row % 2 ? -.25 : -.283
     panel(0xa54328, -.32, seam - .0015, y, y + .0215, -.192, .87, 1.08)
     panel(0xbb5530, seam + .0015, -.212, y, y + .0215, -.192, .9, 1.14)
-    face(0xd16a3a, [[-.21, y, -.274], [-.21, y, -.194],
-      [-.21, y + .0215, -.194], [-.21, y + .0215, -.274]], .76, 1.22)
+    face(0xd16a3a, endPanel(-.274, -.194, y, y + .0215, -.21), .76, 1.22)
   }
   box(0x264f46, -.332, -.2, .79, .805, -.264, -.182)
   box(0x8c3824, -.333, -.199, .907, .928, -.287, -.181)
   box(0xd87139, -.34, -.192, .928, .949, -.294, -.174)
-  face(bark, [[-.319, .95, -.274], [-.21, .95, -.274], [-.21, .95, -.194], [-.319, .95, -.194]])
+  face(bark, board(-.319, -.21, .95, .95, -.274, -.194))
 
   box(0x753724, -.411, -.209, .624, .705, -.129, -.033)
   box(0x613025, -.404, -.216, .641, .705, -.043, -.023)
@@ -570,7 +548,7 @@ function chimneyAndDormer(g) {
   box(honey, -.42, -.197, .701, .71, -.052, -.01)
   for (let i = 0; i < 3; i++) {
     const z = -.005 - i * .049, y = .711 + .017 * i
-    face(slate, [[-.429, y, z], [-.191, y, z], [-.191, y + .014, z - .05], [-.429, y + .014, z - .05]], 1.37, .74)
+    face(slate, board(-.429, -.191, y, y + .014, z, z - .05), 1.37, .74)
     box(spruce, -.429, -.191, y - .006, y, z - .008, z)
   }
 }
@@ -606,15 +584,13 @@ function building(g) {
   for (let i = 0; i < 9; i++) {
     const y = .104 + i * .05, h = y + .047
     const wood = [0x9c3d25, 0x8f3524, 0xa64726][i % 3]
-    const board = (a, b, z, back) => [[a, y, z], [b, y, z], [b, h, back], [a, h, back]]
-    face(wood, board(-.517, .014, -.094, -.107), 1.13, .74)
+    face(wood, board(-.517, .014, y, h, -.094, -.107), 1.13, .74)
     panel(wood, -.517, .53, y, h, -.487, .87, .53)
     for (const s of sides) {
       const x = s > 0 ? .531 : -.517, z = s > 0 ? .078 : -.109
-      face(wood, [[x + .012 * s, y, -.485], [x + .012 * s, y, z],
-        [x + .002 * s, h, z], [x + .002 * s, h, -.485]], 1.07, .61)
+      face(wood, endPanel(-.485, z, y, h, x + .012 * s, x + .002 * s), 1.07, .61)
     }
-    if (i === 0 || i > 6) face(cedar, board(.011, .528, .084, .073), 1.33, .84)
+    if (i === 0 || i > 6) face(cedar, board(.011, .528, y, h, .084, .073), 1.33, .84)
   }
   for (const x of [-.518, -.022]) box(umber, x, x + .039, .084, .543, -.133, -.085)
   for (const x of [.002, .504]) {
@@ -652,19 +628,14 @@ function building(g) {
 
 function attic(g) {
   const x = .274, y = .669
-  const arc = (i, r, z) => [x + r * cos(i * Math.PI / 12), y + r * sin(i * Math.PI / 12), z]
+  const arc = (i, r, z = 0) => shift(radial(i * Math.PI / 12, r, z), x, y, 0)
   g.panel(bark, x - .096, x + .096, .551, y, .094)
   g.panel(0xffdc81, x - .079, x + .079, .566, y, .096, 1.34, .87)
   g.face(0xffda76, Array.from({ length: 13 }, (_, i) => arc(i, .081, .096)), 1.26, .82)
   // Bent mouldings follow the fanlight all the way into the jambs.
-  const moulding = i => [arc(i, .079, .097), arc(i, .088, .107), arc(i, .099, .112), arc(i, .101, .085)]
-  const trim = [bark, straw, oak]
-  let last = moulding(0)
-  for (let i = 1; i <= 12; i++) {
-    const row = moulding(i)
-    trim.forEach((ink, j) => g.face(ink, strip(last, row, j)))
-    last = row
-  }
+  const moulding = Array.from({ length: 13 }, (_, i) =>
+    [arc(i, .079, .097), arc(i, .088, .107), arc(i, .099, .112), arc(i, .101, .085)])
+  adjacent(moulding, (a, b) => [bark, straw, oak].forEach((ink, j) => g.face(ink, strip(a, b, j))))
   for (const s of sides) {
     const a = x + s * .094, b = x + s * .026
     g.box(straw, a - .006, a + .006, .556, y, .086, .112)
@@ -740,13 +711,13 @@ function storefront(g) {
   // Two windows in the shop and one on the narrower wheelhouse wall.
   for (const [side, z] of [[1, -.337], [1, -.101], [-1, -.295]]) {
     const x = side > 0 ? .553 : -.539
-    box(umber, x - side * .028, x - side * .001, .208, .441, z - .079, z + .079)
-    face(glass, [[x, .229, z - .065], [x, .229, z + .065],
-      [x, .425, z + .065], [x, .425, z - .065]], 1.07, .53)
-    box(honey, x - side * .018, x + side * .013, .208, .226, z - .088, z + .088)
-    box(honey, x - side * .009, x + side * .009, .427, .44, z - .083, z + .083)
-    box(iron, x, x + side * .005, .226, .428, z - .005, z + .005)
-    box(iron, x, x + side * .006, .318, .327, z - .066, z + .066)
+    const frame = (ink, a, b, y, h, w) => box(ink, x + side * a, x + side * b, y, h, z - w, z + w)
+    frame(umber, -.028, -.001, .208, .441, .079)
+    face(glass, endPanel(z - .065, z + .065, .229, .425, x), 1.07, .53)
+    frame(honey, -.018, .013, .208, .226, .088)
+    frame(honey, -.009, .009, .427, .44, .083)
+    frame(iron, 0, .005, .226, .428, .005)
+    frame(iron, 0, .006, .318, .327, .066)
   }
 }
 
@@ -763,19 +734,15 @@ function planter(g) {
   ]) frond(g, .05, .085, .165, ...blade, 5)
 }
 
-function mill() {
-  const house = craft()
-  building(house)
-  storefront(house)
-  attic(house)
-  roof(house)
-  chimneyAndDormer(house)
-  planter(house)
+function mill(house) {
+  for (const build of [building, storefront, attic, roof, chimneyAndDormer, planter]) build(house)
+  // A low crest stays in the race as the paddles lift out downstream.
+  plunge(house, null, axle[0] - .025, .002, axle[2] + .062, .211, .018, 10)
   const wheel = waterwheel()
+  wheel.position.set(...axle)
   return animated(group(house.mesh(), wheel), seconds => {
     wheel.rotation.z = -.28 - seconds * TAU / 10.5
   })
 }
 
-const makers = { mill, swordfern, cascade }
-export const create = name => makers[name]()
+export const create = models({ mill, swordfern, cascade })

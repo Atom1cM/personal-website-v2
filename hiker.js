@@ -1,13 +1,13 @@
-import { sources } from './art.js'
+import { portraitName, sources } from './art.js'
 import { select, last } from './address.js'
 import { makeWelcome } from './welcome.js'
-import { trailPosition } from './route.js'
+import { gaitFramesPerUnit, strideFrames, trailPosition } from './route.js'
 
 const descriptions = [
   'Lucas waving at the trailhead beside a squirrel on a stump',
   'Lucas beside a ranch windmill and the Texas flag, with bluebonnets along the trail',
   'Lucas between a parked bicycle and a brick campus building framed by cherry trees',
-  'Lucas by a watermill and a forest waterfall',
+  'Lucas on a forest trail beside a watermill and stream',
   'Lucas below an arched railway bridge among autumn trees',
   'Lucas on the boardwalk with ducks on the lake and hot-air balloons overhead',
   'Lucas by the campfire, with a steaming latte on a side table beside the chair and a coffee cart under string lights',
@@ -18,54 +18,48 @@ const descriptions = [
 // the bend towards the lake before showing the left profile.
 const passStart = 3.72
 const passEnd = 3.93
-function direction(position) {
-  if (position < 2) return 1
-  return position > passStart && position < passEnd ? -1 : 0
-}
 
-export function createHiker(openingPose, schedule, reduced) {
+export function createHiker(schedule, reduced) {
   const hiker = select('.hiker')
   const shadow = select('.hiker .shadow')
   const figure = select('.figure')
-  const images = { [openingPose]: select('.pose') }
+  const opening = select('.pose')
+  const images = {}
   // First three cells in the silhouette strip are the standing portraits.
   // The walking sets follow in the same order as in prepare-art.py.
   const offsets = { stride: 3, ascent: 15, sidewalk: 27 }
-  for (const name of Object.keys(sources)) {
-    if (name === openingPose) continue
-    const image = new Image()
-    image.className = name in offsets ? 'stride ' + name : 'pose'
-    image.alt = ''
-    image.hidden = true
-    figure.append(image)
-    images[name] = image
+  // Keep each decoded pose in the page so a new direction never resets
+  // an image URL. Preserve the last drawn pose while waiting for another.
+  for (const [name, src] of Object.entries(sources)) {
+    const image = images[name] = src === opening.src ? opening : new Image()
+    if (image !== opening) {
+      image.className = name in offsets ? 'stride ' + name : 'pose'
+      image.alt = ''
+      image.hidden = true
+      figure.append(image)
+    }
+    if (name in offsets) continue
+    image.onload = schedule
+    image.onerror = () => {
+      image.onerror = null
+      request(name === 'walk' ? 'hello' : 'walk')
+      // WebKit can reuse the failed response unless the retry has a distinct URL.
+      setTimeout(() => { image.src = src + '?retry' }, 350)
+    }
   }
+  if (opening.complete && !opening.naturalWidth) opening.onerror?.()
   const portraits = [images.hello, images.walk, images.summit]
-  const welcome = makeWelcome(figure, images, reduced, select('#map'))
+  const welcome = makeWelcome(figure, reduced, select('#map'))
+
   function request(name) {
     const image = images[name]
     if (!image.src) image.src = sources[name]
     return image
   }
-  // Keep each decoded pose in the page so a new direction never resets
-  // an image URL. Preserve the last drawn pose while waiting for another.
-  for (const [name, image] of Object.entries(images)) {
-    if (name in offsets) continue
-    let retried = false
-    image.onload = schedule
-    image.onerror = () => {
-      request(name === 'walk' ? 'hello' : 'walk')
-      if (retried) return
-      retried = true
-      setTimeout(() => { image.src = sources[name] }, 350)
-    }
-    if (image.src && image.complete && !image.naturalWidth) image.onerror()
-  }
 
   function prepare(to, from = to) {
     if (to < 1) request('hello')
-    if (to > 0 && to < last) request('walk')
-    if (to === last) request('summit')
+    if (to > 0) request(portraitName(to))
     if (to === from || reduced.matches) return
     const low = trailPosition(Math.min(to, from))
     const high = trailPosition(Math.max(to, from))
@@ -87,10 +81,10 @@ export function createHiker(openingPose, schedule, reduced) {
     const moved = distance > .00002
     if (moved) uphill = position > previous
     const along = Math.abs(position - index) > .035
-    const side = direction(point)
+    const side = point < 2 ? 1
+      : point > passStart && point < passEnd ? -1 : 0
     const climbing = !side && uphill
-    const pose = request(along ? (climbing ? 'summit' : 'walk')
-      : index === 0 ? 'hello' : index === last ? 'summit' : 'walk')
+    const pose = request(along ? (climbing ? 'summit' : 'walk') : portraitName(index))
     const standing = ready(pose) ? pose : [images.walk, images.hello, images.summit].find(ready)
     if (standing !== current) {
       for (const layer of portraits) layer.hidden = layer !== standing
@@ -100,7 +94,8 @@ export function createHiker(openingPose, schedule, reduced) {
     // Keep the planted foot and facing until the camera moves again.
     const gait = side ? 'sidewalk' : climbing ? 'ascent' : 'stride'
     const strip = images[gait]
-    const active = !document.hidden && !reduced.matches && !Number.isInteger(position)
+    const stopped = position === index
+    const active = !stopped && !document.hidden && !reduced.matches
       && ready(strip) && (moved || sheet === strip) ? strip : null
     const hideShadow = !standing && !active
     if (shadow.hidden !== hideShadow) shadow.hidden = hideShadow
@@ -116,30 +111,29 @@ export function createHiker(openingPose, schedule, reduced) {
       sheet = active
       figure.classList.toggle('walking', Boolean(active))
     }
-    welcome(!active && position === index ? index : -1)
+    welcome(index, stopped && index < last ? pose : null)
     if (!active) {
       sampled = null
       if (figure.style.transform) figure.style.transform = ''
       return { cell: portraits.indexOf(current), facing: 1, scale }
     }
     const facing = side ? (uphill ? side : -side) : 1
-    // Play each strip forwards, including on the way down. Eight strides
-    // per terrain unit line up with the footfalls. Cap returns at 30 frames/s,
-    // allowing one spare frame so uneven render times don't slow a walk.
+    // Play each strip forwards, including on the way down. Cap quick
+    // returns at 30 frames/s, allowing one spare frame for uneven renders.
     const now = performance.now()
     if (sampled == null) {
-      cycle = (uphill ? point : last - point) * 96
+      cycle = (uphill ? point : last - point) * gaitFramesPerUnit
       spare = 1
     } else {
-      const frames = distance * 96
+      const frames = distance * gaitFramesPerUnit
       const available = spare + (now - sampled) * .03
       cycle += Math.min(frames, available)
       spare = Math.min(1, Math.max(0, available - frames))
     }
     sampled = now
-    const phase = (Math.floor(cycle) + (side ? 3 : 0)) % 12
+    const phase = (Math.floor(cycle) + (side ? 3 : 0)) % strideFrames
     const lift = gait === 'stride' ? boots[phase % 6] / 284 : 0
-    active.style.transform = `translate3d(${-phase * 100 / 12}%,0,0)`
+    active.style.transform = `translate3d(${-phase * 100 / strideFrames}%,0,0)`
     figure.style.transform = `scaleX(${facing}) translateY(${-lift * 100}%)`
     return { cell: offsets[gait] + phase, facing, scale }
   }

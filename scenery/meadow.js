@@ -1,26 +1,24 @@
-import { TAU } from '../route.js'
-import { between, sheet, staticModels, trim } from './craft.js'
+import { adjacent, between, sheet, shift, sides, staticModels, strip, trim, TAU } from './craft.js'
 
 const { cos, sin } = Math
+const raised = (a, b, t, lift) => shift(between(a, b, t), 0, 0, lift)
 
 // Clip trailing leaves at the cut edge without flattening their folds.
-function drawing(g, height, cut = height) {
-  return sheet(g, 464, height, points => {
-    const sides = trim(trim(points, 0, 0, 1), 0, 464, -1)
-    return trim(sides, 1, cut, -1)
-  })
+function drawing(build, height, cut = height) {
+  return g => build(sheet(g, 464, height, points => {
+    const clipped = trim(trim(points, 0, 0, 1), 0, 464, -1)
+    return trim(clipped, 1, cut, -1)
+  }))
 }
 
 function stem(g, ink, radius, path) {
   const taper = i => radius * (1 - .44 * i / (path.length - 1))
-  for (let i = 1; i < path.length; i++) {
-    g.rod(ink, path[i - 1], path[i], taper(i - 1), taper(i), 5)
-  }
+  adjacent(path, (a, b, i) => g.rod(ink, a, b, taper(i - 1), taper(i), 5))
 }
 
 // A curving keel with two wings that twist as they unfurl. The sun catches
 // the cut edge on one side and the centre vein on the broadest leaves.
-function blade(g, ink, from, to, width, bend = 0, twist = 0) {
+function blade(g, ink, from, to, width, bend, twist = 0) {
   const dx = to[0] - from[0], dy = to[1] - from[1], span = Math.hypot(dx, dy)
   const u = -dy / span, v = dx / span
   const sun = -.57 * u - .82 * v
@@ -39,7 +37,7 @@ function blade(g, ink, from, to, width, bend = 0, twist = 0) {
   }
   rows.push([to, to, to])
   const end = rows.length - 1
-  for (const s of [-1, 1]) {
+  for (const s of sides) {
     const k = 1 + s, light = .89 + s * (.32 * sun - twist * .44)
     for (let i = 0; i < end; i++) {
       const a = rows[i], b = rows[i + 1]
@@ -49,13 +47,10 @@ function blade(g, ink, from, to, width, bend = 0, twist = 0) {
     if (width >= 14 && s * sun > 0) {
       for (let i = end / 2; i < end; i++) {
         const a = rows[i], b = rows[i + 1]
-        const inner = between(a[k], a[1], .108)
-        inner[2] += .28
-        g.face(ink, [a[k], b[k], inner], 1.89, 1.51)
+        g.face(ink, [a[k], b[k], raised(a[k], a[1], .108, .28)], 1.89, 1.51)
       }
       if (broad) {
-        const ridge = between(rows[3][1], rows[3][k], .075)
-        ridge[2] += .64
+        const ridge = raised(rows[3][1], rows[3][k], .075, .64)
         g.face(ink, [rows[2][1], rows[3][1], ridge], 1.42, 1.68)
         g.face(ink, [rows[3][1], rows[4][1], ridge], 1.66, 1.35)
       }
@@ -86,7 +81,7 @@ function bloom(g, [x, y, z], radius, aspect, roll, count, colors) {
       t * length * sin(a) + w * half * cos(a), h + curl * t)
     const root = petal(.09, 0, -.045), fold = petal(.51, .04, .03)
     const notch = petal(.975, .05, .064)
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const heel = petal(.37, .47 * side, -.024)
       const shoulder = petal(.74, side, side * .054 + .061)
       const bend = petal(.895, .88 * side, .103 + .037 * side)
@@ -107,7 +102,7 @@ function bloom(g, [x, y, z], radius, aspect, roll, count, colors) {
       const middle = petal(.62, -.52, .15)
       const top = petal(.84, -.65, .177)
       const root = petal(.23, -.16, .114)
-      for (const side of [-1, 1]) {
+      for (const side of sides) {
         const shoulder = petal(.65, -.51 + .63 * side, .117)
         const tip = petal(.8, -.63 + .4 * side, .15)
         g.face(shade, [root, shoulder, middle], .86, 1.05)
@@ -194,19 +189,17 @@ function fern(g) {
   bloom(g, [325, 174, 22], 49, .82, .25, 8, butter)
 }
 
-const indigo = [0x2d2079, 0x534dc2, 0x837ee2, 0xc1bbff]
-const orchid = [0x442575, 0x673bac, 0x9575e2, 0xcfbef7]
 const blue = [0x232d75, 0x4561c4, 0x7599ea, 0xbbd6ff]
 
-// Lupines open from the base. The nearly closed buds give way to wider
-// banners, pairs of folded wings, and a keel with a pale nectar guide.
-function floret(g, [x, y, z], r, roll, colors, mark, bud) {
-  const [dark, mid, light, pale] = colors
+// The blue spike among the paintbrushes opens from the base. Its buds
+// give way to wider banners, folded wings and a pale nectar guide.
+function floret(g, [x, y, z], r, roll, mark, bud) {
+  const [dark, mid, light, pale] = blue
   const c = cos(roll), s = sin(roll)
   const p = (u, v, d) => [x + r * (u * c - v * s), y + r * (v * c + u * s), z + r * d]
   const neck = p(.07, 1, -.26), throat = p(0, .31, .38)
   const crown = p(-.07, -1.11, -.16), ridge = p(.03, -.53, .33)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const corner = p(.49 * side, -.88, -.14)
     const ear = p(.79 * side, -.44, -.16)
     const sideFold = p(.65 * side, .09, .24)
@@ -225,7 +218,7 @@ function floret(g, [x, y, z], r, roll, colors, mark, bud) {
   if (!mark) return
   const heart = p(.02, -.18, .525)
   const top = p(-.08, -.54, .39)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const ear = p(.25 * side, -.4, .39), edge = p(.36 * side, -.14, .36)
     const lobe = p(.245 * side, .122, .421)
     g.face(mark === 1 ? 0xd8defa : 0xfff5de, [heart, top, ear, edge], 1.01, 1.05)
@@ -234,89 +227,29 @@ function floret(g, [x, y, z], r, roll, colors, mark, bud) {
   }
 }
 
-function spike(g, from, to, width, colors, bow) {
-  const dx = to[0] - from[0], dy = to[1] - from[1]
+function blueSpike(g, [x, y, z], [tx, ty], width) {
+  const dx = tx - x, dy = ty - y
   const angle = Math.atan2(-dx, dy)
-  const place = (t, offset, z) => [from[0] + dx * t + width * offset * cos(angle) + bow * sin(Math.PI * t),
-    from[1] + dy * t + width * offset * sin(angle), from[2] + z * width]
-  stem(g, colors[0], width * .22, [place(.947, 0, -.26), place(.55, 0, -.4), place(.116, 0, -.48)])
-  floret(g, place(.063, 0, -.13), width * .244, angle + .21, colors, 0, true)
-  const tiers = [.157, .264, .399, .552, .693, .853]
-  for (let i = 0; i < 6; i++) {
-    const t = tiers[i], phase = i * 3.7 + from[0]
-    const size = .25 + i * .054
+  const place = (t, offset, depth) => [x + dx * t + width * offset * cos(angle) + sin(Math.PI * t),
+    y + dy * t + width * offset * sin(angle), z + depth * width]
+  stem(g, blue[0], width * .22, [place(.947, 0, -.26), place(.55, 0, -.4), place(.116, 0, -.48)])
+  floret(g, place(.063, 0, -.13), width * .244, angle + .21, 0, true)
+  // Pair each tier's position with the nectar guide on its front flower.
+  const tiers = [[.157, 0], [.264, 1], [.399, 2], [.552, 1], [.693, 0], [.853, 2]]
+  for (let i = 0; i < tiers.length; i++) {
+    const [t, mark] = tiers[i], wave = sin(i * 3.7 + x)
+    const size = width * (.25 + i * .054)
     const spread = .14 + .113 * i - .009 * i * i
-    for (const side of [-1, 1]) {
-      const p = place(t + .026 * side * sin(phase), side * (spread + .046 * sin(phase)), -.29)
-      floret(g, p, width * size, angle + side * .55, colors, 0, i < 2)
+    const bloom = (dt, offset, z, scale, tilt, guide = 0, bud = i < 2) =>
+      floret(g, place(t + dt, offset, z), size * scale, angle + tilt, guide, bud)
+    for (const side of sides) {
+      bloom(.026 * side * wave, side * (spread + .046 * wave), -.29, 1, side * .55)
     }
-    const side = i % 2 ? -1 : 1
-    const forward = side * (.26 + .08 * sin(phase))
-    floret(g, place(t - .018, 0, -.03), width * size * 1.14, angle - .26, colors, 0, i < 2)
-    if (i > 0) {
-      floret(g, place(t + .058, forward * 1.71, .12), width * size * .96,
-        angle + side * .45, colors, i > 2 ? 1 : 0, false)
-    }
-    const mark = i === 2 || i === 5 ? 2 : i === 3 || i === 1 ? 1 : 0
-    floret(g, place(t + .012, -forward * .75, .39), width * size * 1.07,
-      angle + .31 * sin(phase), colors, mark, i < 2)
+    const side = i % 2 ? -1 : 1, forward = side * (.26 + .08 * wave)
+    bloom(-.018, 0, -.03, 1.14, -.26)
+    if (i > 0) bloom(.058, forward * 1.71, .12, .96, side * .45, i > 2 ? 1 : 0, false)
+    bloom(.012, -forward * .75, .39, 1.07, .31 * wave, mark)
   }
-}
-
-function lupines(g) {
-  fan(g, [138, 372, -29], [
-    [-12, 159, -25, 14, 13, 0x96ae40], [26, 224, -21, 61, 5, 0x265e48],
-    [96, 146, -28, 44, 20, 0x245b49], [147, 169, -19, 22, -9, 0x357551],
-    [212, 179, -25, 24, -5, 0x236247], [270, 143, -23, 15, 14, 0x3a7947],
-    [227, 327, -19, 75, 14, 0x478b5a], [-22, 313, -15, 58, 3, 0x34683e]
-  ])
-  fan(g, [224, 390, -18], [
-    [235, 166, -16, 20, 18, 0x87ac4d], [312, 191, -23, 34, -6, 0x416e42],
-    [363, 246, -17, 44, 5, 0x215f53], [414, 321, -23, 68, 3, 0x3f7945],
-    [453, 338, -14, 41, -16, 0x25634e]
-  ])
-  stem(g, 0x829d49, 5, [[134, 351, 1], [119, 269, 1], [89, 197, -6]])
-  stem(g, 0xa2af4d, 5.5, [[202, 351, -6], [189, 235, -8], [174, 167, -9]])
-  stem(g, 0x749340, 5, [[214, 351, -12], [257, 267, -9], [298, 198, -8]])
-  spike(g, [50, 105, -5], [91, 226, 0], 34, orchid, -3)
-  spike(g, [144, 10, -5], [174, 203, 0], 44, indigo, 4)
-  spike(g, [342, 65, -6], [291, 226, 0], 34, blue, 7)
-  // Palmate rosettes sit in front of the tall flowering racemes.
-  const fans = [
-    [[65, 274, 18], [124, 352, 11], [
-      [-4, 199, 0, 38, 9, 0x357e64], [50, 200, 11, 21, 3, 0x2a7258],
-      [88, 208, 17, 24, -6, 0x2c8167], [139, 217, 10, 25, -7, 0x3a9374],
-      [143, 263, 8, 28, -3, 0x286854], [115, 312, 4, 24, -4, 0x1a5041],
-      [7, 327, 2, 28, -11, 0x1c5741], [-24, 301, 6, 26, -5, 0x266f58],
-      [-11, 233, 15, 31, 1, 0x418a6d]
-    ]],
-    [[199, 303, 22], [206, 351, 14], [
-      [121, 251, 14, 26, 6, 0x78aa54], [168, 227, 11, 23, -4, 0x719c45],
-      [210, 205, 9, 28, -9, 0x69a54f], [275, 215, 17, 32, -13, 0x6da34d],
-      [309, 272, 19, 32, -12, 0x71a34d], [280, 325, 8, 25, -4, 0x5e964f],
-      [245, 361, 4, 23, -4, 0x4a8646], [152, 350, 5, 24, -6, 0x6a9b48],
-      [119, 302, 17, 27, -12, 0x70a54d]
-    ]],
-    [[350, 307, 19], [298, 351, 13], [
-      [275, 257, 12, 23, -7, 0x3a7548], [302, 213, 0, 27, -9, 0x4c884a],
-      [359, 203, 12, 24, -18, 0x588f49], [385, 216, 3, 29, -10, 0x64984d],
-      [412, 238, 13, 28, -10, 0x438351], [456, 277, 17, 26, -12, 0x498952],
-      [441, 322, 16, 25, -9, 0x407749], [403, 344, 13, 19, -5, 0x346e46]
-    ]]
-  ]
-  for (const [center, foot, leaves] of fans) {
-    stem(g, 0x8ca95d, 3.8, [foot, center])
-    fan(g, center, leaves)
-    g.oval(0xa3be69, center, [4.3, 2.6, 3], 6, 3)
-  }
-  fan(g, [127, 393, 23], [
-    [2, 315, 23, 38, 8, 0x548a48], [97, 288, 21, 35, 0, 0x417b45],
-    [160, 274, 18, 30, -8, 0x1a594b]
-  ])
-  fan(g, [222, 391, 23], [
-    [314, 298, 25, 29, -8, 0x388667], [364, 323, 16, 26, -10, 0x367959],
-    [412, 338, 17, 40, -12, 0x66974d]
-  ])
 }
 
 // The paintbrushes have a fan of green sepals under the scarlet bracts.
@@ -331,7 +264,7 @@ function paintSpike(g, [x, y], [tx, ty], size) {
   for (let i = 0; i < 5; i++) {
     const t = i * .155, reach = 1 - t * .82, z = -18 + 5 * i
     const base = p(-5, t, z)
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       for (let j = 0; j < 3; j++) {
         const end = Math.min(.97, t + .26 + .07 * j + .043 * sin(i * 3 + j * 2 + side))
         const u = (49 - j * 12) * reach * side - 8 + 4 * sin(i * 5 + j)
@@ -344,7 +277,7 @@ function paintSpike(g, [x, y], [tx, ty], size) {
     blade(g, 0xfb6740, p(0, t + .03, 19), p(-3, t + .263, 29), 13 * size, size * 2)
   }
   blade(g, 0xff7953, p(0, .705, 10), p(0, 1, 5), size * 19, -1)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     blade(g, 0x61823c, p(1, -.096, 7), p(47 * side, .207, 18), 23 * size, -3 * side)
     blade(g, 0x387043, p(1, -.14, 17), p(27 * side, .096, 23), 16 * size, -3 * side)
   }
@@ -374,7 +307,7 @@ function paintbrush(g) {
     [405, 179, -6, 41, -3, 0x174d40], [351, 289, 3, 64, 4, 0x1a5140]
   ])
   stem(g, 0x88ab48, 4.4, [[183, 315, -2], [160, 244, -3], [129, 175, -9]])
-  spike(g, [78, 105, -3], [141, 204, -4], 36, blue, 1)
+  blueSpike(g, [78, 105, -3], [141, 204], 36)
   fan(g, [132, 280, 8], [
     [40, 229, 9, 37, -13, 0x235748], [98, 188, 5, 32, 8, 0x387f61],
     [163, 179, 9, 34, 13, 0x62984b], [217, 226, 3, 32, 4, 0x367659],
@@ -423,18 +356,15 @@ function poppy(g, [x, y, z], r, h, lean, opening, roll) {
     const inside = sin(a) < -.05
     const gold = inside ? (i < 31 ? 0xffb122 : 0xffcd31) : i < 7 ? 0xff8f1c : 0xffc22c
     const orange = i < 8 ? 0xe9550d : 0xfa8112
-    const join = (j, ink, top, bottom) => g.face(ink,
-      [left[j], right[j], right[j + 1], left[j + 1]], top * sun, bottom * sun)
+    const join = (j, ink, top, bottom) => g.face(ink, strip(left, right, j), top * sun, bottom * sun)
     join(0, inside ? 0xffd849 : 0xffeb6d, 1.18, 1.04)
     join(1, gold, 1.25, .89)
     join(2, inside || i < 4 ? 0xfc8516 : gold, .94, .73)
     join(3, orange, .97, .65)
     g.face(0xce4c0e, [left[4], right[4], base], .91, .72)
     if (i % 3 === 1) {
-      const tip = between(left[1], right[1], .58)
-      const fold = between(left[2], right[2], .28)
-      tip[2] += .7
-      fold[2] += 1.34
+      const tip = raised(left[1], right[1], .58, .7)
+      const fold = raised(left[2], right[2], .28, 1.34)
       const ink = i % 6 === 1 ? 0xffdb3d : 0xff8c0c
       g.face(ink, [left[1], tip, fold, left[2]], 1.14, .94)
       g.face(ink, [left[2], fold, left[3]], 1, .82)
@@ -461,7 +391,7 @@ function spray(g, from, to, reach, ink, lobes = 9) {
     const joint = between(from, to, .08 + i * .096)
     const angle = a + (i % 2 ? .84 : -.79) + .21 * sin(i * 2.3)
     const length = reach * (.86 + .23 * sin(i * 4.1))
-    const tip = [joint[0] + length * cos(angle), joint[1] + length * sin(angle), joint[2] + 7 * cos(i)]
+    const tip = shift(joint, length * cos(angle), length * sin(angle), 7 * cos(i))
     blade(g, ink, joint, tip, length * .39, 3 * cos(i))
   }
   blade(g, ink, between(from, to, .84), between(from, to, 1.14), reach * .48, -2)
@@ -528,13 +458,10 @@ function slate(g, [x, y, z], outline, edge) {
     g.face(color, [rim[i], rim[j], shoulder[j], shoulder[i]], .96 + slope * .47, .77 + slope * .18)
     g.face(i % 3 ? 0x525871 : 0x484961, [shoulder[i], shoulder[j], crown], .87 + slope * .61, .75)
     if (slope > .21) {
-      const lip = between(rim[j], shoulder[j], .17)
-      lip[2] += 1.2
-      g.face(edge, [rim[i], rim[j], lip], 1.53, 1.21)
+      g.face(edge, [rim[i], rim[j], raised(rim[j], shoulder[j], .17, 1.2)], 1.53, 1.21)
     }
     if (i % 2) {
-      const cleft = between(shoulder[i], crown, .73)
-      cleft[2] += .68
+      const cleft = raised(shoulder[i], crown, .73, .68)
       g.face(0x293540, [shoulder[i], between(shoulder[i], shoulder[j], .075), cleft], .88, 1.12)
     }
   }
@@ -546,11 +473,11 @@ function seedHead(g, path, tip) {
   const dx = tip[0] - base[0], dy = tip[1] - base[1], length = Math.hypot(dx, dy)
   for (let i = 0; i < 6; i++) {
     const joint = between(base, tip, i * .125)
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const grain = between(base, tip, i * .125 + .3 + side * .032)
       const reach = side * length * (.169 - .011 * i)
       blade(g, side === 1 ? 0xc19553 : 0xe7be78, joint,
-        [grain[0] - reach * dy / length, grain[1] + reach * dx / length, grain[2] + 3],
+        shift(grain, -reach * dy / length, reach * dx / length, 3),
         length * .16, -side * 1.5, side * .13)
     }
   }
@@ -620,9 +547,8 @@ function daisies(g) {
 }
 
 export const create = staticModels({
-  fern: g => fern(drawing(g, 336)),
-  paintbrush: g => paintbrush(drawing(g, 320)),
-  lupines: g => lupines(drawing(g, 355)),
-  poppies: g => poppies(drawing(g, 344)),
-  daisies: g => daisies(drawing(g, 348, 333))
+  fern: drawing(fern, 336),
+  paintbrush: drawing(paintbrush, 320),
+  poppies: drawing(poppies, 344),
+  daisies: drawing(daisies, 348, 333)
 }, false)

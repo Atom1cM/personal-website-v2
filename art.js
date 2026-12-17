@@ -17,15 +17,10 @@ export const placements = [
   ['irises', 1, -2.47, -4.79, .632, { spread: .51, scale: .85, depth: -5.04 }],
   ['mill', 2, 3.42, 2.43, 2.72, { spread: .515, scale: .496 }],
   ['swordfern', 2, 3.06, -4.05, .76, { spread: .68, scale: .88, depth: -1.21 }],
-  ['cascade', 2, -6.32, 6.18, 2.42, { spread: .355, scale: .655, depth: 4.08 }],
-  ['fox', 2.5, -2.39, 1.56, 1.16, { spread: .85, scale: .88, depth: 2.12 }],
+  ['cascade', 2, -8.2, 6.4, 2.34],
   // Frame the viaduct from the near banks, below the moving wheels.
   ['maplepass', 3, 2.13, -3.57, 1.29, { spread: .705, depth: -1.53, scale: 1.18 }],
   ['goldenlarch', 3, -3.98, .84, 1.4, { spread: .524, depth: 2.88, scale: 1.16 }],
-  ['hemp', 4, 6.68, 4.14, 1.465, { spread: .391, depth: 3.6, scale: .323 }],
-  ['highwatch', 4, 3.28, 2.75, 2.57, { spread: .572, scale: .7 }],
-  ['pine', 4, -4.018, 1.225, 2.987, { spread: .536, depth: 5.2, scale: .67 }],
-  ['journal', 4, -2.78, .39, 1.09, { spread: .518, scale: .69, depth: 1.3 }],
   ['ducks', 5, 3.19, .38, .69, { spread: .706, scale: .61, depth: 5.59 }],
   ['boathouse', 5, -7.82, 9.2, 1.28, { spread: .342, scale: .716, depth: 12.7 }],
   ['red', 5, -3.46, 3.1, 2.21, { spread: .41, lift: 1.65, tablet: .04 }, 1.41],
@@ -68,14 +63,13 @@ export const loadRailway = lazy(() => import('./railway-model.js'))
 // family of plants shares one import, including during a quick return.
 const collections = new Map()
 for (const [names, load] of [
-  ['trail cedar squirrel fox', () => import('./scenery/trailhead.js')],
+  ['trail cedar squirrel', () => import('./scenery/trailhead.js')],
   ['windmill', () => import('./scenery/windmill.js')],
   ['liveoak lonestar', () => import('./scenery/prairie.js')],
   ['bluebonnets', () => import('./scenery/bluebonnets.js')],
   ['school campus quad', () => import('./scenery/foster.js')],
   ['sakura irises maplepass goldenlarch', () => import('./scenery/groves.js')],
   ['mill cascade swordfern', () => import('./scenery/quantum.js')],
-  ['highwatch hemp journal pine', () => import('./scenery/overlook.js')],
   ['red blue gold ducks boathouse', () => import('./scenery/lake.js')],
   ['chair lights fire cedars', () => import('./scenery/camp.js')],
   ['coffee', () => import('./scenery/coffee.js')],
@@ -84,7 +78,7 @@ for (const [names, load] of [
   ['gate', () => import('./scenery/gate.js')],
   ['bay', () => import('./scenery/bay.js')],
   ['cherry fir maple cypress', () => import('./scenery/branches.js')],
-  ['fern paintbrush lupines poppies daisies', () => import('./scenery/meadow.js')],
+  ['fern paintbrush poppies daisies', () => import('./scenery/meadow.js')],
   ['sedges lilies mushrooms', () => import('./scenery/wetlands.js')]
 ]) {
   const get = lazy(load)
@@ -116,15 +110,16 @@ export function requestModel(item, nearby, attach, repaint, focused = nearby) {
   })
 }
 
+export const portraitName = index => index === 0 ? 'hello' : index === 7 ? 'summit' : 'walk'
+
 export function prepareOpening(index, pose) {
   const point = trailPosition(index)
-  const key = index === 0 ? 'hello' : index === 7 ? 'summit' : 'walk'
-  pose.src = sources[key]
+  pose.src = sources[portraitName(index)]
   const opening = []
-  for (const [name, stop] of placements) {
-    if (point === stop) opening.push(loadScenery(name))
-  }
+  for (const [name, stop] of placements) if (point === stop) opening.push(loadScenery(name))
+  // Include the skyline, train or bay when it's part of the opening view.
   if (point === 1) opening.push(loadScenery('seattle'))
-  if (index === 7) opening.push(loadScenery('bay'), loadScenery('gate'))
-  return { key, models: Promise.all(opening) }
+  if (point === 3) opening.push(loadRailway())
+  if (point === 7) opening.push(loadScenery('bay'), loadScenery('gate'))
+  return Promise.all(opening)
 }

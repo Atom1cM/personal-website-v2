@@ -1,4 +1,4 @@
-import { loadRailway, prepareOpening } from './art.js'
+import { prepareOpening } from './art.js'
 import { indexFromURL, last, sections, select } from './address.js'
 import terrainUrl from './terrain.worker.js?worker&url'
 
@@ -51,12 +51,9 @@ if (root.classList.contains('trail')) {
       root.classList.add('interrupted')
     }, { signal })
     canvas.addEventListener('webglcontextrestored', () => root.classList.remove('interrupted'), { signal })
-    const { key, models } = prepareOpening(initial, select('.pose'))
-    // A direct link to the pass needs the railway in the opening frame.
-    // On every other route it loads only when the reader approaches TD.
-    const railway = sections[initial].id === 'td' && loadRailway()
-    const trail = import('./trail.js').then(module => module.prepareTrail(context, key, signal, readStory))
-    Promise.all([trail, loadTerrain(), railway, models]).then(([start, terrain]) => {
+    const models = prepareOpening(initial, select('.pose'))
+    const trail = import('./trail.js').then(module => module.prepareTrail(context, signal, readStory))
+    Promise.all([trail, loadTerrain(), models]).then(([start, terrain]) => {
       if (!signal.aborted) start(terrain)
     }).catch(readStory)
   } else readStory()

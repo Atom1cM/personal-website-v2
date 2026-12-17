@@ -3,7 +3,7 @@ import { solarAngle, nightfall } from './route.js'
 
 // Keep the key light on the sun's side of the screen through each camera
 // turn. The higher midday sun gives the walker a shorter shadow.
-export function createSun() {
+export function createSun(camera, visible) {
   // Spend the shadow map on the foreground folds and contacts. The
   // distant groves fade into their painted occlusion before the horizon.
   const light = new OrthographicCamera(-14, 14, 13.5, -13.5, .1, 82)
@@ -13,20 +13,17 @@ export function createSun() {
   const casters = new Frustum()
   const view = new Matrix4()
 
-  function place(position, bearing, camera, walker, visible) {
+  function place(position, walker, x, z) {
     const phase = solarAngle(position)
     const altitude = Math.sin(phase) + nightfall(position) * .43
     const side = .74 * Math.cos(phase)
     const depth = .71 + .04 * altitude
-    const x = Math.sin(bearing)
-    const z = Math.cos(bearing)
     center.set(walker.x - x * 3.5, walker.y, walker.z - z * 3.5)
     ray.set(z * side - x * depth, .98 + 1.4 * altitude, -x * side - z * depth).normalize()
     light.position.copy(center).addScaledVector(ray, 42)
     light.lookAt(center)
     light.updateMatrixWorld()
-    view.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-    frustum.setFromProjectionMatrix(view)
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse))
     view.multiply(camera.matrixWorld)
 
     // A caster may lie offscreen between any visible point and the sun.

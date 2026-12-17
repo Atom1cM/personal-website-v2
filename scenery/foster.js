@@ -1,11 +1,11 @@
-import { between, circle, staticModels } from './craft.js'
+import { adjacent, between, circle, endPanel, facet, radial, shift, sides, staticModels, strip } from './craft.js'
 
+const { cos, sin, PI } = Math
 const brick = 0xc56240, terra = 0xac482e, sienna = 0x853b2d, shade = 0x572d29
 const stone = 0xeab976, cream = 0xffda94, ochre = 0xb87d4f
 const slate = 0x35394f, lead = 0x222539, glass = 0x26465c
 const bronze = 0x204e45, patina = 0x357467, iron = 0x122e31
 const brass = 0xd89133, gold = 0xffc655, glint = 0xffeba0
-const sides = [-1, 1]
 
 // Size masonry and glazing by half-width about a common axis.
 function centered(g, x = 0) {
@@ -85,29 +85,25 @@ function roof(g, half, back, front, y, rise, inset, ribs, gap = 0) {
 // The intersecting gables are fully enclosed, with a folded rake and
 // a warm underside to the projecting bargeboard.
 function gable(g, x, y, width, h, back, front, trim, open = false) {
-  const apex = y + h
+  const apex = y + h, r = .5 * trim * Math.hypot(1, h / width)
   for (const end of open ? [back] : [back, front]) {
     g.face(brick, [[x - width, y, end], [x + width, y, end], [x, apex, end]], end === front ? 1.07 : .72, .64)
   }
   for (const s of sides) {
     const a = x + s * width
-    g.face(slate, [[a, y, back], [a, y, front], [x, apex, front], [x, apex, back]], s < 0 ? .75 : .47, 1.38)
+    g.face(slate, endPanel(back, front, y, apex, a, x), s < 0 ? .75 : .47, 1.38)
     g.beam(lead, [a, y, back], [a, y, front], trim * .81, trim)
     for (const end of [front, back]) {
       const dir = end === front ? 1 : -1
       // A plumb cut at the peak gives the two boards a clean miter.
       function rake(ink, lift, overhang, depth) {
-        const r = .5 * trim * Math.hypot(1, h / width)
         const toe = a + s * trim * overhang, low = y + trim * (lift - overhang * h / width)
         const high = apex + lift * trim
         const section = z => [[toe, low - r, z], [x, high - r, z], [x, high + r, z], [toe, low + r, z]]
         const inside = section(end + dir * trim * (depth - 1)), outside = section(end + dir * trim * depth)
         g.face(ink, inside, .71)
         g.face(ink, outside, .83, 1.14)
-        for (const i of [0, 2, 3]) {
-          const j = (i + 1) % 4
-          g.face(ink, [inside[i], inside[j], outside[j], outside[i]], i === 2 ? 1.47 : .58)
-        }
+        for (const i of [0, 2, 3]) g.face(ink, facet(inside, outside, i), i === 2 ? 1.47 : .58)
       }
       rake(dir > 0 ? ochre : lead, -.51, 0, .48)
       rake(dir > 0 ? stone : slate, .29, .4, .93)
@@ -120,7 +116,7 @@ function dormer(g, x) {
   box(terra, .056, .561, .638, -.116, .027)
   panel(sienna, .036, .566, .638, .028)
   panel(glass, .025, .574, .629, .03, .42, 1.33)
-  for (const u of [-.026, 0, .026]) g.box(stone, x + u - .003, x + u + .003, .573, .633, .027, .038)
+  for (const u of [-.026, 0, .026]) centered(g, x + u).box(stone, .003, .573, .633, .027, .038)
   box(cream, .03, .629, .637, .026, .039)
   box(stone, .059, .558, .573, -.037, .042)
   gable(g, x, .638, .063, .053, -.138, .04, .01)
@@ -164,24 +160,20 @@ function arch(g, base, spring, radius, rise, trim, door = false) {
   const front = .09 + trim
   const top = x => [x, door ? .24 : peak - (peak - eave) * Math.abs(x) / hallWidth, .09]
   const profile = [[1, 0], [.973, .22], [.898, .409], [.766, .575], [.563, .73], [.298, .865], [0, 1]]
+  const tones = [[ochre, .42, .82], [cream, .85, 1.22], [stone, .93, 1.07], [ochre, .76, .86], [wall, .91, .8]]
   for (const s of sides) {
     const line = (r, depth) => profile.map(([u, v]) =>
       [s * u * (radius + r), spring + v * (rise + 1.39 * r), depth])
     const inner = line(0, z), bevel = line(trim * .23, front - .009)
     const lip = line(trim * .42, front), rim = line(trim, front), outer = line(trim, .09)
-    const upright = (ink, a, b, low, high) => g.face(ink, [
-      [a[0], base, a[2]], [b[0], base, b[2]], b, a
-    ], low, high)
-    upright(ochre, inner[0], bevel[0], .42, .82)
-    upright(cream, bevel[0], lip[0], .85, 1.22)
-    upright(stone, lip[0], rim[0], .93, 1.07)
-    upright(ochre, rim[0], outer[0], .76, .86)
     const shoulder = [s * hallWidth, spring, .09]
-    upright(wall, outer[0], shoulder, .91, .8)
+    const jamb = [inner[0], bevel[0], lip[0], rim[0], outer[0], shoulder]
+    const sill = jamb.map(([x, , z]) => [x, base, z])
+    tones.forEach(([ink, low, high], i) => g.face(ink, facet(sill, jamb, i), low, high))
     g.face(wall, [outer[0], shoulder, top(shoulder[0]), top(outer[0][0])], .8, .98)
     for (let i = 0; i < profile.length - 1; i++) {
       const j = i + 1
-      const band = (ink, a, b, light) => g.face(ink, [a[i], a[j], b[j], b[i]], light)
+      const band = (ink, a, b, light) => g.face(ink, facet(a, b, i), light)
       g.face(pane, [[0, spring, z], inner[i], inner[j]], door ? 1.25 : 1.56, door ? .79 : 1.37)
       band(ochre, inner, bevel, .36 + .07 * i)
       band(cream, bevel, lip, 1.28 - .062 * i)
@@ -249,33 +241,30 @@ function pennant(g) {
   // The letter and cloth share the same folds, keeping the W legible from
   // oblique angles as well as from the middle of the quad.
   const cuts = [
-    // x, hem, head, depth, light, bottom and top of the gold inlay
+    // x, hem, head, depth, light, gold inlay heights (one at a point)
     [.006, .837, .985, .069, .66],
-    [.028, .842, .988, .078, .89, .947, .947],
+    [.028, .842, .988, .078, .89, .947],
     [.053, .85, .99, .086, 1.04, .897, .952],
     [.068, .855, .991, .089, 1.09, .88, .918],
     [.085, .862, .991, .088, 1.08, .883, .955],
     [.105, .869, .989, .082, .99, .927, .958],
     [.131, .878, .984, .068, .85, .892, .922],
     [.148, .882, .98, .059, .78, .894, .961],
-    [.174, .887, .972, .05, .7, .96, .96],
+    [.174, .887, .972, .05, .7, .96],
     [.202, .89, .962, .049, .73],
     [.231, .89, .951, .061, .94],
     [.27, .897, .936, .081, 1.31],
     [.302, .91, .931, .089, 1.06]
   ]
-  for (let i = 1; i < cuts.length; i++) {
-    const [x, a, b, z, k, l, h] = cuts[i - 1], [u, c, d, v, m, r, t] = cuts[i]
-    g.face(purple, [[x, a, z], [u, c, v], [u, d, v], [x, b, z]], k * .71, m * 1.21)
-    g.face(0x8859a6, [[x, b - .003, z + .0006], [u, d - .003, v + .0006], [u, d, v + .0006], [x, b, z + .0006]], m)
-    if (l && r) {
-      const points = [[x, l, z + .001], [u, r, v + .001]]
-      if (r !== t) points.push([u, t, v + .001])
-      if (l !== h) points.push([x, h, z + .001])
-      g.face(glint, points, .96, 1.18)
-      g.face(gold, points.map(([x, y, z]) => [x, y, z - .002]), .88, 1.07)
-    }
-  }
+  adjacent(cuts, ([x, a, b, z, light, ...left], [u, c, d, v, next, ...right]) => {
+    const fold = (from, to, lift = 0) => strip(
+      from.map(y => [x, y, z + lift]), to.map(y => [u, y, v + lift]), 0)
+    g.face(purple, fold([a, b], [c, d]), light * .71, next * 1.21)
+    g.face(0x8859a6, fold([b - .003, b], [d - .003, d], .0006), next)
+    if (!left.length || !right.length) return
+    g.face(glint, fold(left, right, .001), .96, 1.18)
+    g.face(gold, fold(left, right, -.001), .88, 1.07)
+  })
   g.face(purple, [[.302, .91, .089], [.343, .924, .084], [.302, .931, .089]], .76, 1.14)
 }
 
@@ -320,31 +309,30 @@ function school(g) {
   panel(terra, hallWidth, .24, .329, .09)
   gable(g, 0, eave, hallWidth, peak - eave, -.411, .09, .023, true)
   for (const [x, y] of [[-.079, .667], [-.048, .683], [-.021, .734], [.022, .709], [.074, .662]]) {
-    g.panel(0xcb714a, x - .015, x + .015, y, y + .013, .091, .83, .96)
+    centered(g, x).panel(0xcb714a, .015, y, y + .013, .091, .83, .96)
   }
-  tracery(g)
-  entrance(g)
-  pennant(g)
+  for (const build of [tracery, entrance, pennant]) build(g)
 }
 
 // Sweep a folded strip along an outline. The shared cross sections keep
 // the joins continuous along the crook, mudguards, and leather straps.
 function sweep(g, ink, path, r, depth = r, count = 6, point = (x, y, z) => [x, y, z]) {
   let previous
-  for (let i = 0; i < path.length; i++) {
-    const [x, y, z = 0] = path[i]
-    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)]
+  for (const [i, [x, y, z = 0]] of path.entries()) {
+    const a = path[i - 1] ?? path[i], b = path[i + 1] ?? path[i]
     const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy)
     const u = dy / length, v = -dx / length
-    const row = circle(count, a => point(x + r * u * Math.cos(a), y + r * v * Math.cos(a), z + depth * Math.sin(a)))
+    const row = circle(count, a => point(x + r * u * cos(a), y + r * v * cos(a), z + depth * sin(a)))
     if (previous) {
-      const light = circle(count, a => .89 + (.48 * v - .31 * u) * Math.cos(a) + .18 * Math.sin(a), .5)
+      const light = circle(count, a => .89 + (.48 * v - .31 * u) * cos(a) + .18 * sin(a), .5)
       g.band(ink, previous, row, 1, 1.06, light)
     }
     if (!i || i === path.length - 1) g.face(ink, row, .7)
     previous = row
   }
 }
+
+const atDepth = z => ([x, y]) => [x, y, z]
 
 function lamppost(g) {
   const z = -.049, x = .003, lamp = -.231
@@ -359,8 +347,8 @@ function lamppost(g) {
     [-.224, .905], [lamp, .88]]
   const curl = [[x, .721], [-.03, .75], [-.055, .778], [-.072, .81], [-.074, .842],
     [-.066, .868], [-.047, .879], [-.029, .873], [-.021, .859], [-.026, .846], [-.04, .844]]
-  sweep(g, patina, bend.map(([x, y]) => [x, y, z]), .016, .016, 8)
-  sweep(g, bronze, curl.map(([x, y]) => [x, y, z]), .01)
+  sweep(g, patina, bend.map(atDepth(z)), .016, .016, 8)
+  sweep(g, bronze, curl.map(atDepth(z)), .01)
   g.turn('z', -.042, .851, z, [[-.015, 0], [-.015, .016, iron], [.013, .016, patina],
     [.018, .011, gold], [.022, 0, brass]], 8)
 
@@ -373,11 +361,11 @@ function lamppost(g) {
     [.808, .128, patina], [.851, .045, bronze], [.857, .034, patina], [.861, .034, gold],
     [.871, .024, bronze], [.882, .019, brass], [.886, 0, gold]], 6)
   for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3, b = a + Math.PI / 3
-    const point = (u, v, offset = 0) => {
+    const a = i * PI / 3, b = a + PI / 3
+    const point = (u, v, offset) => {
       const r = .097 + .018 * v + offset
-      return [lamp + r * ((1 - u) * Math.cos(a) + u * Math.cos(b)), .676 + .117 * v,
-        z + r * ((1 - u) * Math.sin(a) + u * Math.sin(b))]
+      const along = f => r * ((1 - u) * f(a) + u * f(b))
+      return [lamp + along(cos), .676 + .117 * v, z + along(sin)]
     }
     const outline = (depth, points) => points.map(([u, v]) => point(u, v, depth))
     g.face(0xffb548, outline(0, [[0, 0], [1, 0], [1, 1], [0, 1]]), 1.25, .81)
@@ -388,7 +376,7 @@ function lamppost(g) {
       g.face(bronze, outline(.002, [[u, 1], [.5, 1], [.5, .921], [.2 + .6 * u, .785], [u, .56]]), .72, .98)
     }
     g.rod(bronze, point(0, 0, .001), point(0, 1, .001), .006, .008, 6)
-    const rib = (r, y) => [lamp + r * Math.cos(a), y, z + r * Math.sin(a)]
+    const rib = (r, y) => [lamp + r * cos(a), y, z + r * sin(a)]
     g.beam(patina, rib(.127, .808), rib(.044, .851), .005)
   }
 }
@@ -402,9 +390,9 @@ function bicycleWheel(g, x) {
   g.turn('z', x, axle, frameZ, [[-.008, .119], [-.012, .129, tyre], [-.008, .137, 0x28353a],
     [0, .141, tyre], [.009, .138, 0x334246], [.014, .13, tyre], [.013, .123, brass],
     [.011, .118, glint], [-.005, .116, steel], [-.008, .119, iron]], 32)
-  const at = (angle, r, z = 0) => [x + r * Math.cos(angle), axle + r * Math.sin(angle), frameZ + z]
+  const at = (angle, r, z = 0) => shift(radial(angle, r, z), x, axle, frameZ)
   for (let i = 0; i < 14; i++) {
-    const a = i * Math.PI / 7, s = i % 2 ? -1 : 1
+    const a = i * PI / 7, s = i % 2 ? -1 : 1
     g.beam(i % 3 ? steel : 0x556367, at(a + .34 * s, .014, s * .009), at(a, .118), .0039, .003)
   }
   g.turn('z', x, axle, frameZ, [[-.036, 0], [-.036, .012, brass], [-.026, .019, iron],
@@ -426,8 +414,8 @@ function drive(g) {
   g.turn('z', x, y, 0, [[.073, .027], [.073, .045, iron], [.082, .046, tyre],
     [.087, .041, brass], [.089, .032, gold], [.085, .027, bronze], [.073, .027, iron]], 16)
   for (let i = 0; i < 5; i++) {
-    const a = i * Math.PI * .4
-    g.bar(brass, x, y, x + .032 * Math.cos(a), y + .032 * Math.sin(a), .008, .085, .008)
+    const a = i * PI * .4
+    g.bar(brass, x, y, x + .032 * cos(a), y + .032 * sin(a), .008, .085, .008)
   }
   g.turn('z', x, y, frameZ, [[-.043, 0], [-.043, .015, iron], [.046, .017, bronze],
     [.05, .011, gold], [.055, 0, brass]], 8)
@@ -449,16 +437,13 @@ function saddle(g) {
   }
   // A hand-cut leather saddle, broad behind the post and narrow at the nose.
   const leather = [0xc96733, 0xde743d, 0xf09a52, 0xbb552c, 0x81371d, shade, shade, 0x8f4024]
-  let last
-  for (const [x, y, w, h] of [[-.214, .455, .037, .012], [-.194, .459, .056, .02],
-    [-.157, .455, .051, .021], [-.117, .452, .023, .015], [-.072, .453, .016, .011]]) {
-    const ring = [[-1, .5], [-.73, 1], [.73, 1], [1, .5], [.91, -.52], [.61, -1], [-.61, -1], [-.91, -.52]]
-      .map(([u, v]) => [x, y + h * v, frameZ + w * u])
-    if (!last) g.face(0x964323, ring)
-    else g.band(leather, last, ring, .87, 1.11)
-    last = ring
-  }
-  g.face(0x914324, last)
+  const edge = [[-1, .5], [-.73, 1], [.73, 1], [1, .5], [.91, -.52], [.61, -1], [-.61, -1], [-.91, -.52]]
+  const rings = [[-.214, .455, .037, .012], [-.194, .459, .056, .02],
+    [-.157, .455, .051, .021], [-.117, .452, .023, .015], [-.072, .453, .016, .011]]
+    .map(([x, y, w, h]) => edge.map(([u, v]) => [x, y + h * v, frameZ + w * u]))
+  g.face(0x964323, rings[0])
+  adjacent(rings, (a, b) => g.band(leather, a, b, .87, 1.11))
+  g.face(0x914324, rings.at(-1))
   for (const s of sides) g.oval(gold, [-.188, .457, frameZ + s * .055], [.005, .005, .003], 6, 3)
 }
 
@@ -527,10 +512,7 @@ function campus(g) {
   bands(pedal, fork, [.652, .86, cream, .0185], [.614, .654, gold, .019])
   bands(stem, fork, [-.12, .04, gold, .02], [.82, 1.04, brass, .021])
   g.rod(iron, [-.092, .119, .031], [-.147, -.006, -.039], .005, .007, 6)
-  bicycleRack(g)
-  drive(g)
-  saddle(g)
-  handlebars(g)
+  for (const build of [bicycleRack, drive, saddle, handlebars]) build(g)
 }
 
 const seatHeight = .417
@@ -544,21 +526,15 @@ function timber(g, ink, y, z, height, depth, index, seat = false) {
     x, (v - y - height / 2) * scale + y + height / 2, (d - z + depth / 2) * scale + z - depth / 2
   ])
   const shades = [.36, .62, .94, 1.54, 1.27, .97, .7, .54]
-  let last
-  for (const [x, scale] of [[-w, .78], [-w + .012, 1], [w - .012, 1], [w, .78]]) {
-    const row = ring(x, scale)
-    if (last) for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8, light = shades[i] * (scale === 1 ? 1 : .68)
-      g.face(ink, [last[i], row[i], row[j], last[j]], light * .86, light * 1.11)
-    }
-    if (scale < 1) g.face(ink, row, x > 0 ? .65 : .87)
-    last = row
-  }
+  const rows = [ring(-w, .78), ring(-w + .012, 1), ring(w - .012, 1), ring(w, .78)]
+  g.face(ink, rows[0], .87)
+  adjacent(rows, (a, b, j) => g.band(ink, a, b, .86, 1.11, j === 3 ? shades.map(k => k * .68) : shades, strip))
+  g.face(ink, rows[3], .65)
 
   // A few tapered cuts in the grain and brass carriage bolts.
   for (let i = 0; i < 6; i++) {
-    const x = -.735 + i * .25 + .043 * Math.cos(index * 5 + i)
-    const v = .019 + .016 * (1 + Math.sin(i * 8 + index))
+    const x = -.735 + i * .25 + .043 * cos(index * 5 + i)
+    const v = .019 + .016 * (1 + sin(i * 8 + index))
     const at = (u, a) => seat ? [x + u, h + .0008, z - .014 - v + a] : [x + u, y + v + a, z + .0008]
     g.face(i % 2 ? 0xf0a05a : 0x984023, [at(0, .002), at(.076, -.002), at(.195, .001), at(.084, .004)], .81, .98)
   }
@@ -600,12 +576,12 @@ function benchEnd(g, s) {
 function bench(g) {
   g.box(iron, -.787, .787, .288, .348, -.176, -.129)
   g.box(bronze, -.79, .79, .3, .342, .157, .208)
-  for (let i = 0; i < 4; i++) {
+  for (const [i, ink] of [0xc5783d, 0xd28647, 0xce7036, 0xc36231].entries()) {
     const thick = i === 3 ? .083 : .06
-    timber(g, [0xc5783d, 0xd28647, 0xce7036, 0xc36231][i], seatHeight - thick, -.104 + .116 * i, thick, .109, i, true)
+    timber(g, ink, seatHeight - thick, -.104 + .116 * i, thick, .109, i, true)
   }
-  for (let i = 0; i < 3; i++) {
-    timber(g, [0xb9572e, 0xc66936, 0xd97b3f][i], .533 + .101 * i, -.195 - i * .021, .093, .057, i)
+  for (const [i, ink] of [0xb9572e, 0xc66936, 0xd97b3f].entries()) {
+    timber(g, ink, .533 + .101 * i, -.195 - i * .021, .093, .057, i)
   }
   for (const s of sides) benchEnd(g, s)
   // Soft brown contact strips stop at the gaps between slats.
@@ -632,12 +608,10 @@ function pouch(g, x, y, back, front, w, h, ink) {
   const loops = [ring(back, .84), ring(back + .028, .99), ring(front - .022, 1), ring(front, .88)]
   g.face(plum, loops[0], .66, 1.13)
   const tones = section.map(([u, v]) => .61 + .66 * v - .22 * u)
-  for (let i = 1; i < loops.length; i++) g.band(ink, loops[i - 1], loops[i], .78, i === 3 ? 1.14 : .97, tones)
+  adjacent(loops, (a, b, i) => g.band(ink, a, b, .78, i === 3 ? 1.14 : .97, tones))
   const face = loops[3]
-  for (let i = 0; i < face.length; i++) {
-    const k = (i + 1) % face.length
-    g.face(ink, [face[i], face[k], [x, y + .52 * h, front + .005]], .78 + .27 * section[i][1], 1.1)
-  }
+  const tip = [x, y + .52 * h, front + .005]
+  face.forEach((p, i) => g.face(ink, [p, face[(i + 1) % face.length], tip], .78 + .27 * section[i][1], 1.1))
   sweep(g, 0x7c53a6, face.slice(1, -1), .005, .006, 5)
 }
 
@@ -668,19 +642,18 @@ function backpack(g) {
   const rim = leather(.478, .19, .148)
   g.face(shade, base)
   g.face(0x9e512a, rim)
-  for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8, light = [1, .8, .68, .6, .64, .72, .91, 1.1][i]
-    g.face(0x8f4626, [base[i], base[j], edge[j], edge[i]], light * .76, light)
-    g.face(0xb86234, [edge[i], edge[j], rim[j], rim[i]], light * .81, light * 1.12)
+  for (const [i, light] of [1, .8, .68, .6, .64, .72, .91, 1.1].entries()) {
+    g.face(0x8f4626, facet(base, edge, i), light * .76, light)
+    g.face(0xb86234, facet(edge, rim, i), light * .81, light * 1.12)
   }
   for (let i = 0; i < 13; i++) {
     const u = -.056 + .023 * i
     g.panel(0xe9a159, u, u + .012, .463, .467, .157)
   }
   // Main zipper and pull.
-  sweep(g, plum, [[-.081, .558, .122], [-.079, .692, .122], [-.063, .746, .122],
-    [-.025, .796, .122], [.028, .826, .122], [.089, .836, .122], [.15, .826, .122],
-    [.205, .796, .122], [.243, .746, .122], [.259, .692, .122], [.261, .602, .122]], .006)
+  const zipper = [[-.081, .558], [-.079, .692], [-.063, .746], [-.025, .796], [.028, .826],
+    [.089, .836], [.15, .826], [.205, .796], [.243, .746], [.259, .692], [.261, .602]]
+  sweep(g, plum, zipper.map(atDepth(.122)), .006)
   g.rod(gold, [.234, .761, .125], [.251, .718, .144], .009, .006, 6)
   g.oval(brass, [.252, .711, .144], [.01, .014, .006], 6, 3, .22)
   for (let i = -8; i <= 8; i++) {
@@ -700,12 +673,11 @@ function backpack(g) {
 }
 
 function binding(g, x, y, z, w, d, height, angle, ink) {
-  const c = Math.cos(angle), s = Math.sin(angle)
+  const c = cos(angle), s = sin(angle)
   const p = (u, h, v) => [x + u * c - v * s, y + h * height, z + u * s + v * c]
   function layer(material, a, b, base, top) {
-    const corners = [[-a, b], [a, b], [a, -b], [-a, -b]]
-    const lower = corners.map(([u, v]) => p(u, base, v))
-    const upper = corners.map(([u, v]) => p(u, top, v))
+    const corners = h => [p(-a, h, b), p(a, h, b), p(a, h, -b), p(-a, h, -b)]
+    const lower = corners(base), upper = corners(top)
     g.band([material, material, material, ink], lower, upper, .86, 1.11, [.96, .81, .49, .75])
     if (material === ink) {
       g.face(material, upper, 1.25)
@@ -727,8 +699,7 @@ function books(g) {
   const at = (u, v, h) => [spine + u - v * .024, .541 + h + v * .036, .206 - v * .241 - u * .089]
   const fold = [[0, 0], [.029, .029], [.066, .045], [.117, .049], [.18, .04]]
   for (const s of sides) {
-    for (let i = 1; i < fold.length; i++) {
-      const [a, h] = fold[i - 1], [b, k] = fold[i]
+    adjacent(fold, ([a, h], [b, k], i) => {
       const strip = (v, w, low = 0, high = low) => [at(s * a, v, h + low), at(s * b, v, k + low),
         at(s * b, w, k + high), at(s * a, w, h + high)]
       const tone = i === 1 ? .73 : i < 4 ? 1.07 : .92
@@ -738,12 +709,12 @@ function books(g) {
         g.face(cream, strip(v, v, -.019, 0), .68, 1.12)
         g.face(0xc68649, strip(v, v, -.025, -.019))
       }
-      if (i < 3) continue
+      if (i < 3) return
       for (let j = 0; j < 5; j++) {
         const v = .23 + .118 * j
         g.face(0xe7c484, strip(v, v + .018, .001))
       }
-    }
+    })
     g.face(cream, [at(.18 * s, 0, .015), at(.18 * s, 1, .015), at(.18 * s, 1, .04), at(.18 * s, 0, .04)], .79, 1.01)
   }
   sweep(g, ruby, [[spine - .004, .561, .166], [spine, .555, .207], [.522, .51, .242],
@@ -751,9 +722,7 @@ function books(g) {
 }
 
 function quad(g) {
-  bench(g)
-  backpack(g)
-  books(g)
+  for (const build of [bench, backpack, books]) build(g)
   // Fallen blossoms echo the cherry trees without closing the open seat.
   for (const [x, z, tilt] of [[-.692, .004, .7], [-.634, -.014, -.36], [-.473, .134, .28],
     [-.312, -.087, -.47], [-.203, .155, .18], [.342, .204, -.56]]) {
@@ -763,7 +732,7 @@ function quad(g) {
   for (const x of [-.716, .844]) {
     for (let i = -2; i <= 2; i++) {
       g.leaf(i % 2 ? 0x71933b : 0xa2b640, [x, -.018, -.173],
-        [x + i * .04, .093 - .016 * Math.abs(i), -.191 + .04 * Math.sin(i * 3.6)], .033, i * .73, .014)
+        [x + i * .04, .093 - .016 * Math.abs(i), -.191 + .04 * sin(i * 3.6)], .033, i * .73, .014)
     }
     g.oval(0xffb4af, [x, .018, -.155], [.022, .011, .014], 6, 3, .23)
   }

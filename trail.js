@@ -39,12 +39,12 @@ function motionPreference(on) {
   return reduced
 }
 
-export async function prepareTrail(context, openingPose, signal, readStory) {
+export async function prepareTrail(context, signal, readStory) {
   const graphics = await prepareGraphics(context, signal)
-  return terrain => start(graphics, terrain, openingPose, signal, readStory)
+  return terrain => start(graphics, terrain, signal, readStory)
 }
 
-function start(graphics, terrain, openingPose, signal, readStory) {
+function start(graphics, terrain, signal, readStory) {
   const map = select('#map')
   const advance = select('.advance')
   const touchScreen = matchMedia('(pointer: coarse)')
@@ -52,9 +52,8 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   const siteTitle = document.title
   const counter = select('.counter')
   const announcement = select('.announcement')
-  const policy = document.permissionsPolicy || document.featurePolicy
   const nativeNotifications = typeof document.ariaNotify === 'function'
-    && policy?.allowsFeature('aria-notify') !== false
+    && (document.permissionsPolicy || document.featurePolicy)?.allowsFeature('aria-notify') !== false
   const stage = select('.stage')
   const runway = select('.steps')
   const readerLinks = document.querySelectorAll('.skip, .read-story, .about')
@@ -71,7 +70,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   let wheelTime = -Infinity
   let wheelSign, wheelDistance
   let touch, settleTimer
-  const scene = createScene(graphics, terrain, openingPose, schedule, reduced)
+  const scene = createScene(graphics, terrain, schedule, reduced)
   const sceneReady = performance.now()
   history.scrollRestoration = 'manual'
   signal.addEventListener('abort', () => {
@@ -144,7 +143,6 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   }
 
   on(route, 'click', navigate)
-  on(map, 'click', navigate)
 
   function hide(copy) {
     if (copy.contains(document.activeElement)) advance.focus({ preventScroll: true })
@@ -173,8 +171,9 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     const { copy, title } = chapters[index]
     setAddress(copy.id)
     document.title = index ? title + ' · Lucas Daniel' : siteTitle
-    const heading = index ? `${title}. ${copy.querySelector('.note').textContent}` : title
-    const message = `Stop ${index + 1} of ${chapters.length}. ${heading}. ${copy.querySelector('p').textContent}`
+    const note = copy.querySelector('.note').textContent
+    const story = index ? `${title}. ${note}. ${copy.querySelector('p').textContent}` : `${note} ${title}.`
+    const message = `Stop ${index + 1} of ${chapters.length}. ${story}`
     // Native notifications don't leave a second copy of the paragraph in
     // a screen reader's browse order. Keep the live region for other engines.
     if (nativeNotifications) document.ariaNotify(message)
@@ -200,18 +199,25 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   }
   on(touchScreen, 'change', updateButton)
 
-  function render(previous = position, elapsed = 0, now) {
+  // Once graphics fail, let the article take over the controls and focus.
+  function tryScene(update, ...args) {
     try {
-      scene.render(position, previous, elapsed, now)
+      update(...args)
     } catch (error) {
-      return readStory(error)
+      readStory(error)
     }
+    return !signal.aborted
+  }
+
+  function render(previous = position, elapsed = 0, now) {
+    // Measure the sun's path with both header tickets in place.
+    if (current === -1) root.classList.remove('starting')
+    if (!tryScene(scene.render, position, previous, elapsed, now)) return
     // At rest, the scene keeps moving while the chapter, route and controls
     // stay put. A new destination can still change the button at rest.
     if (position === captionPosition && travel?.to === buttonTarget) return
     captionPosition = position
     const index = Math.round(position)
-    if (current === -1) root.classList.remove('starting')
     if (index !== current) activate(index)
     progress(position)
     if (!travel) updateButton()
@@ -266,11 +272,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     // from the same viewport height before restoring the scroll position.
     height = window.innerHeight
     runway.style.height = sections.length * height + 'px'
-    try {
-      scene.resize(stage.clientWidth, height)
-    } catch (error) {
-      return readStory(error)
-    }
+    if (!tryScene(scene.resize, stage.clientWidth, height)) return
     const focus = document.activeElement
     if (focus === switchMap && !focus.offsetWidth) select('.close').focus()
     if (route.contains(focus) && !route.offsetWidth) select('.map-button').focus({ preventScroll: true })
@@ -316,11 +318,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     if (reduced.matches || magnified() || Math.abs(to - position) < .002) return jumpTo(to, 'skip')
     touch = null
     interrupt()
-    try {
-      scene.prepare(to, position)
-    } catch (error) {
-      return readStory(error)
-    }
+    if (!tryScene(scene.prepare, to, position)) return
     const duration = Math.min(walkDuration(position, to), maxDuration)
     travel = { start: performance.now(), from: position, to, duration }
     updateButton()
@@ -353,17 +351,15 @@ function start(graphics, terrain, openingPose, signal, readStory) {
     if (caption.textContent !== message) caption.textContent = message
   }
   on(stops, 'focusin', event => describeStop(event.target))
-  on(stops, 'focusout', event => {
-    if (!stops.contains(event.relatedTarget)) describeStop()
-  })
   // On the compact drawing the caption is the only visible place name.
   // Keep a keyboard user's selection when the pointer crosses the map.
   on(stops, 'pointerover', event => {
     if (event.pointerType === 'touch' || stops.contains(document.activeElement)) return
     describeStop(event.target.closest('a'))
   })
-  on(stops, 'pointerleave', () => {
-    if (!stops.contains(document.activeElement)) describeStop()
+  on(stops, 'focusout pointerleave', event => {
+    const focus = event.type === 'focusout' ? event.relatedTarget : document.activeElement
+    if (!stops.contains(focus)) describeStop()
   })
   function showMapPosition() {
     if (!map.open) return
@@ -397,7 +393,7 @@ function start(graphics, terrain, openingPose, signal, readStory) {
   })
   on(select('.close'), 'click', () => map.close())
   on(map, 'click', event => {
-    if (event.target !== map) return
+    if (event.target !== map) return navigate(event)
     const box = map.getBoundingClientRect()
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) map.close()
   })

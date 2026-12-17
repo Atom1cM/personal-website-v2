@@ -1,15 +1,7 @@
-import { smooth, TAU } from '../route.js'
-import { animated, between, circle, craft, group } from './craft.js'
+import { smooth } from '../route.js'
+import { adjacent, animated, circle, clip, craft, group, sides, strip, TAU } from './craft.js'
 
 const straw = 0xffc566, linen = 0xffefc5, bronze = 0x873e26
-const sides = [-1, 1]
-
-// A strip between two cross sections narrows to a triangle at a pointed end.
-function strip(a, b, i, j = i + 1) {
-  if (a.length === 1) return [a[0], b[i], b[j]]
-  if (b.length === 1) return [a[i], b[0], a[j]]
-  return [a[i], b[i], b[j], a[j]]
-}
 
 // Heights and radii of the inflated gores, from the mouth to the crown.
 const envelope = [
@@ -59,32 +51,8 @@ function bands(name, gore, u, sun) {
   return rows
 }
 
-// Cut the curved panel itself at a colour boundary. Both colours share the
-// cut edge, even where a diagonal runs across a fold in the silk.
-function splitPanel(polygon, left, right) {
-  const low = [], high = []
-  let previous = polygon.at(-1)
-  const distance = ([u, y]) => {
-    const d = y - (left + (right - left) * u)
-    return Math.abs(d) < 1e-9 ? 0 : d
-  }
-  let before = distance(previous)
-  for (const vertex of polygon) {
-    const after = distance(vertex)
-    if (before * after < 0) {
-      const cut = between(previous, vertex, before / (before - after))
-      low.push(cut)
-      high.push(cut)
-    }
-    if (after <= 0) low.push(vertex)
-    if (after >= 0) high.push(vertex)
-    previous = vertex
-    before = after
-  }
-  return [low, high]
-}
-
-function silk(g, name) {
+function balloon(name) {
+  const g = craft()
   const count = name === 'gold' ? 12 : 16
   const phase = name === 'blue' ? .24 : name === 'red' ? -.2 : -.29
   const folds = [0, .18, .5, .82, 1]
@@ -102,18 +70,22 @@ function silk(g, name) {
       const exposure = light[j] * (1 + .15 * sun)
       const shade = y => exposure * (.66 + .4 * smooth(y, .27, .76))
       const left = pattern[j], right = pattern[j + 1]
-      for (let k = 1; k < envelope.length; k++) {
-        const [y, r] = envelope[k - 1], [h, s] = envelope[k]
+      adjacent(envelope, ([y, r], [h, s]) => {
         const surface = ([u, v]) => point(a + u * (b - a), v, r + (s - r) * (v - y) / (h - y))
         let cloth = [[0, y], [1, y], [1, h], [0, h]]
         for (let row = 0; row < left.length && cloth.length >= 3; row++) {
           const [l, ink] = left[row], [m] = right[row]
           if (Math.max(l, m) <= y) continue
-          const [lower, upper] = Math.min(l, m) >= h ? [cloth, []] : splitPanel(cloth, l, m)
+          // Cut across the fold at the diagonal boundary between two colours.
+          const upper = []
+          const lower = Math.min(l, m) >= h ? cloth : clip(cloth, ([u, v]) => {
+            const d = l + (m - l) * u - v
+            return Math.abs(d) < 1e-9 ? 0 : d
+          }, upper)
           if (lower.length >= 3) g.face(ink, lower.map(surface), shade(y), shade(h))
           cloth = upper
         }
-      }
+      })
       g.face(name === 'blue' ? 0x1f878a : 0xbe4629, [point(a, .94, .019), point(b, .94, .019), [0, .942, 0]])
     }
     // Short, pale stitches gather the skin along the sunward lip of the seam.
@@ -125,13 +97,15 @@ function silk(g, name) {
     }
     g.rod(0xe8a35b, point(0, .239, .079), point(0, .28, .114), .0019, .0013, 4)
   }
+  basket(g)
+  return g.mesh()
 }
 
 function basket(g) {
   const corners = [[-.82, 1], [.82, 1], [1, .76], [1, -.76], [.82, -1], [-.82, -1], [-1, -.76], [-1, .76]]
   const courses = [[0, 1], [.1, 1, bronze], [.105, 1.1, 0x5c2c20], [.116, 1.1, 0xcc742e],
     [.124, 1.04, straw], [.124, .86, 0xffdf98], [.1, .86, 0x803d22]]
-  const point = (i, u, y, scale = 1) => {
+  const point = (i, u, y, scale) => {
     const [x, z] = corners[i], [a, b] = corners[(i + 1) % 8]
     return [(x + (a - x) * u) * (.066 + .1 * y) * scale, y, (z + (b - z) * u) * (.052 + .08 * y) * scale]
   }
@@ -140,9 +114,8 @@ function basket(g) {
   g.face(0x512924, ribs.map(rib => rib[1]))
   for (let i = 0; i < 8; i++) {
     const shade = [1, .77, .6, .55, .6, .73, .96, 1.14][i]
-    const left = ribs[i], right = ribs[(i + 1) % 8]
     for (let j = 1; j < courses.length; j++) {
-      g.face(courses[j][2], strip(left, right, j - 1), .8 * shade, shade)
+      g.face(courses[j][2], strip(ribs[i], ribs[(i + 1) % 8], j - 1), .8 * shade, shade)
     }
     if (i % 2) continue
     const n = i % 4 === 0 ? 8 : 6
@@ -175,37 +148,18 @@ function basket(g) {
     [.236, .079, 0x622d28], [.244, .08, 0x7f4031]], 20)
 }
 
-function balloon(name) {
-  const g = craft()
-  silk(g, name)
-  basket(g)
-  return g.mesh()
-}
-
 // A run of elliptical sections along the length of a bird. Zero radii
 // close the tips of tails and bills without pinching the broad shoulders.
 function plumage(g, ink, profile, count = 12, chin) {
   const light = circle(count, a => .89 + .45 * Math.cos(a) + .13 * Math.sin(a), .5)
   const paint = chin ? circle(count, a => Math.cos(a) < 0 ? chin : ink, .5) : ink
-  let last
-  for (const [x, y, height, width, color = paint] of profile) {
-    const row = width ? circle(count, a => [x, y + height * Math.cos(a), width * Math.sin(a)]) : [[x, y, 0]]
-    if (last?.length === 1) for (let i = 0; i < count; i++) {
-      g.face(Array.isArray(color) ? color[i] : color, strip(last, row, i, (i + 1) % count), 1.06 * light[i], .94 * light[i])
-    } else if (last) g.band(color, last, width ? row : row[0], 1.06, .94, light)
-    last = row
-  }
+  const rows = profile.map(([x, y, height, width]) => width
+    ? circle(count, a => [x, y + height * Math.cos(a), width * Math.sin(a)]) : [x, y, 0])
+  adjacent(rows, (a, b, i) => g.band(profile[i][4] ?? paint, a, b, 1.06, .94, light))
 }
 
 function mirrored(sections, outline, join) {
-  for (const side of sides) {
-    let last
-    for (const section of sections) {
-      const row = outline(side, ...section)
-      if (last) join(last, row)
-      last = row
-    }
-  }
+  for (const side of sides) adjacent(sections.map(section => outline(side, ...section)), join)
 }
 
 // A wing's cream edging, flight feathers and blue speculum are folded
@@ -253,7 +207,7 @@ function bill(g, x, y, size) {
 function drakeHead() {
   const g = craft()
   // The pivot sits low in the green neck, inside the ivory collar.
-  g.oval(0x064b4c, [.005, .026, 0], [.117, .118, .119], 12, 6)
+  g.oval(0x064b4c, [.005, .026, 0], [.117, .118, .119], 12)
   plumage(g, 0x087164, [
     [-.123, .139, 0, 0], [-.095, .146, .085, .091, 0x228c69], [-.042, .148, .139, .129, 0x13836b],
     [.009, .154, .158, .153], [.061, .159, .157, .16], [.102, .159, .144, .147], [.18, .151, .107, .109, 0x056055],
@@ -370,8 +324,8 @@ function ducks() {
   const g = craft()
   drake(g)
   wake(g, .55, 0, 1, true)
-  wake(g, -.42, -.225, .484, false)
-  wake(g, -.957, .053, .449, false)
+  wake(g, -.42, -.225, .484)
+  wake(g, -.957, .053, .449)
   const head = drakeHead(), middle = duckling(true), rear = duckling(false)
   head.position.set(.822, .434, 0)
   const family = group(g.mesh(false), head, middle, rear)
@@ -467,7 +421,7 @@ function lifeRing(g) {
   ring.forEach((row, i) => {
     const next = ring[(i + 1) % ring.length]
     const ink = i % 6 === 2 || i % 6 === 3 ? linen : 0xf05524
-    light.forEach((k, j) => g.face(ink, strip(row, next, j, (j + 1) % 8), k, k * 1.08))
+    g.band(ink, row, next, 1, 1.08, light, strip)
   })
 }
 
@@ -476,9 +430,8 @@ function boathouseWalls(g) {
   g.box(0x241d24, -.37, .37, .008, .492, -.593, -.55)
   g.panel(0x122c36, -.342, .342, .009, .466, -.543, 1.06, .52)
   for (const side of sides) {
-    const a = side === -1 ? -.379 : .337
-    g.box(oxblood, a, a + .042, .075, .49, -.59, .589)
     const board = (ink, x, w, y, h, back, front) => g.box(ink, side * x - w, side * x + w, y, h, back, front)
+    board(oxblood, .358, .021, .075, .49, -.59, .589)
     const inner = (y, z) => [side * .335, y, z]
     g.face(0x162f39, [inner(.003, -.56), inner(.003, .557), inner(.48, .557), inner(.48, -.56)], 1, .61)
     for (let i = 0; i < 12; i++) {

@@ -1,28 +1,33 @@
-import { craft } from './craft.js'
+import { adjacent, between, board, craft, endPanel, facet, shift, sides, strip } from './craft.js'
 
+const { cos, sin } = Math
 const pine = 0x123b36, jade = 0x176047, fern = 0x298160
 const bark = 0x63291e, chestnut = 0x9e4525, oak = 0xce7036, honey = 0xf6ab56
 const brass = 0xd28932, gold = 0xffcd65, glint = 0xffedac, cream = 0xffefc9
 const iron = 0x202633, walnut = 0x432022, steel = 0x607781, silver = 0xb9d1cd
 const ruby = 0xc03823, poppy = 0xf35931, claret = 0x7a2120, shine = 0xffffe8
-const sides = [-1, 1]
 const counter = .404
+
+// The last entry at each station is the colour of the preceding band.
+function casting(g, profile, section, light, low, high, back) {
+  const rows = profile.map(step => section(...step))
+  if (back) g.face(profile[0].at(-1), rows[0], ...back)
+  adjacent(rows, (a, b, i) => g.band(profile[i].at(-1), a, b, low, high, light))
+  return rows.at(-1)
+}
 
 // Follow the clipped corners of the worktop, drip tray and enamel foot.
 // Each change of section cuts a bevel or adds a lip to the casting.
 function slab(g, x, z, w, d, cut, profile, finish) {
   const light = [1, .82, .66, .53, .59, .69, .91, 1.17]
-  let last
-  for (const [y, inset, ink] of profile) {
+  const section = (y, inset) => {
     const a = w - inset, b = d - inset
-    const rim = [[-a + cut, b], [a - cut, b], [a, b - cut], [a, -b + cut],
+    return [[-a + cut, b], [a - cut, b], [a, b - cut], [a, -b + cut],
       [a - cut, -b], [-a + cut, -b], [-a, -b + cut], [-a, b - cut]]
       .map(([u, v]) => [x + u, y, z + v])
-    if (!last && y < counter) g.face(ink, rim, .48)
-    if (last) g.band(ink, last, rim, .81, 1.13, light)
-    last = rim
   }
-  g.face(finish, last, 1.33, .92)
+  const top = casting(g, profile, section, light, .81, 1.13, profile[0][0] < counter && [.48])
+  g.face(finish, top, 1.33, .92)
 }
 
 function runningGear(g) {
@@ -41,12 +46,10 @@ function runningGear(g) {
     else g.turn('z', x, y, z, [[.016, .13], [.016, .164, pine], [-.016, .164, iron],
       [-.019, .144, iron], [-.02, .138, gold], [-.016, .13, jade], [.016, .13, pine]], 16)
     for (let i = 0; i < 10; i++) {
-      const a = i * Math.PI / 5 + .16
-      const at = (r, u, v) => [x + Math.cos(a) * r - Math.sin(a) * u,
-        y + Math.sin(a) * r + Math.cos(a) * u, z + s * v]
-      const hub = [at(.024, -.012, 0), at(.024, 0, .012), at(.024, .012, 0), at(.024, 0, -.012)]
-      const tip = [at(.134, -.007, 0), at(.134, 0, .007), at(.134, .007, 0), at(.134, 0, -.007)]
-      g.band([chestnut, honey], hub, tip, .7, 1.14)
+      const a = i * Math.PI / 5 + .16, dx = cos(a), dy = sin(a)
+      const at = (r, u, v) => [x + dx * r - dy * u, y + dy * r + dx * u, z + s * v]
+      const spoke = (r, w) => [at(r, -w, 0), at(r, 0, w), at(r, w, 0), at(r, 0, -w)]
+      g.band([chestnut, honey], spoke(.024, .012), spoke(.134, .007), .7, 1.14)
     }
     g.turn('z', x, y, z, [[-.021 * s, .026], [.014 * s, .039, pine],
       [.023 * s, .035, brass], [.024 * s, .026, glint], [.031 * s, .021, jade],
@@ -76,16 +79,14 @@ function cabinet(g) {
       g.panel(wood, x - .039, x + .039, .114, .355, s * .195, 1.08, .74)
       g.panel(honey, x - .039, x - .034, .114, .355, s * .196, 1.04, .66)
       // The grain narrows to a point near the ends of each stave.
-      const u = x + .017 * Math.sin(2 * i)
+      const u = x + .017 * sin(2 * i)
       const y = .134 + .08 * (i % 3)
       g.face(chestnut, [[u, y, s * .197], [u + .005, y + .054, s * .197],
         [u, y + .116, s * .197], [u - .002, y + .058, s * .197]], .84, 1.25)
     }
-    for (let i = 0; i < 5; i++) {
-      const z = .074 * (i - 2)
-      const x = .551 * s
-      g.face(boards[i], [[x, .113, z - .036], [x, .113, z + .036],
-        [x, .354, z + .036], [x, .354, z - .036]], .7, .45)
+    for (const [i, ink] of boards.entries()) {
+      const z = .074 * (i - 2), x = .551 * s
+      g.face(ink, endPanel(z - .036, z + .036, .113, .354, x), .7, .45)
     }
     const x = .533 * s
     for (const v of sides) {
@@ -128,31 +129,25 @@ function handle(g, x, y, z, r, s, depth) {
     [1.218, .393, 1.12, .545], [.619, .192, .71, .391]]
   const at = (u, v, d) => [x + s * u * r, y + v * r, z + d]
   const light = [1.07, .65, .82, .97]
-  let last
-  for (const [a, b, u, v] of cuts) {
-    const row = [at(a, b, depth), at(u, v, depth), at(u, v, -depth), at(a, b, -depth)]
-    if (last && depth) g.band(cream, last, row, 1.13, .94, light)
-    else if (last) g.face(cream, [last[0], last[1], row[1], row[0]], 1.07 * 1.13, 1.07 * .94)
-    last = row
-  }
+  const rows = cuts.map(([a, b, u, v]) => [at(a, b, depth), at(u, v, depth), at(u, v, -depth), at(a, b, -depth)])
+  adjacent(rows, (a, b) => {
+    if (depth) g.band(cream, a, b, 1.13, .94, light)
+    else g.face(cream, facet(a, b, 0), 1.07 * 1.13, 1.07 * .94)
+  })
 }
 
 // Hammered brass rim and a marquetry cup. The handle and two curling
 // wisps have open silhouettes, so the dark green enamel shows through.
 function inlay(g) {
   const x = .061, y = .234
-  const outline = [[-1, 0], [-.903, -.38], [-.52, -.72], [-.31, -.95], [0, -1],
-    [.31, -.95], [.52, -.72], [.903, -.38], [1, 0], [.903, .38], [.52, .72],
-    [.31, .95], [0, 1], [-.31, .95], [-.52, .72], [-.903, .38]]
+  const lower = [[-1, 0], [-.903, -.38], [-.52, -.72], [-.31, -.95],
+    [0, -1], [.31, -.95], [.52, -.72], [.903, -.38]]
+  const outline = [...lower, ...lower.map(([u, v]) => [-u, -v])]
   const light = outline.map(([, v]) => .89 + v * .36)
-  let last
-  for (const [z, w, h, ink] of [[.194, .308, .108, bark], [.207, .305, .108, walnut],
-    [.213, .298, .104, brass], [.214, .284, .098, glint], [.216, .28, .096, pine]]) {
-    const row = outline.map(([u, v]) => [x + u * w, y + v * h, z])
-    if (last) g.band(ink, last, row, .87, 1.15, light)
-    last = row
-  }
-  g.band(pine, last, [x, y, .216], .82, 1.53)
+  const section = (z, w, h) => outline.map(([u, v]) => [x + u * w, y + v * h, z])
+  const rim = casting(g, [[.194, .308, .108, bark], [.207, .305, .108, walnut],
+    [.213, .298, .104, brass], [.214, .284, .098, glint], [.216, .28, .096, pine]], section, light, .87, 1.15)
+  g.band(pine, rim, [x, y, .216], .82, 1.53)
   const cut = (ink, shape, z = .219) => g.face(ink, shape.map(([u, v]) => [x + u, y + v, z]), .91, 1.22)
   cut(cream, [[-.093, .009], [.069, .009], [.063, -.023], [.046, -.041],
     [.026, -.052], [-.046, -.052], [-.069, -.041], [-.085, -.021]])
@@ -164,13 +159,11 @@ function inlay(g) {
     [-.003, .045, .009], [.006, .054, .007], [.009, .064, .005], [.004, .078, .001]]
   for (const s of sides) {
     const u = s * .022 - .012
-    let prev
-    for (const [dx, h, w] of curl) {
+    const rows = curl.map(([dx, h, w]) => {
       const v = s < 0 ? h * .88 : h
-      const next = [[u + dx + w, v], [u + dx - w, v]]
-      if (prev) cut(glint, [prev[1], prev[0], ...next])
-      prev = next
-    }
+      return [[u + dx + w, v], [u + dx - w, v]]
+    })
+    adjacent(rows, (a, b) => cut(glint, facet(a, b, 1)))
     for (let i = 0; i < 3; i++) {
       const v = .034 * (i - 1)
       cut(gold, [[s * .128, v * .48], [s * .178, v - .008], [s * (i === 1 ? .226 : .198), v],
@@ -186,9 +179,7 @@ function canopy(g) {
       [.475, .019, pine], [.483, .019, brass], [.695, .015, jade], [.703, .021, gold],
       [.722, .021, brass], [.728, .016, gold], [.933, .016, pine]], 7)
     g.beam(pine, [-.719, .843, .286 * s], [.719, .843, .286 * s], .02, .016)
-    for (const v of sides) {
-      g.beam(jade, [x, .711, 0], [.638 * s, .843, .286 * v], .016, .019)
-    }
+    for (const v of sides) g.beam(jade, [x, .711, 0], [.638 * s, .843, .286 * v], .016, .019)
     g.beam(brass, [x, .77, 0], [.41 * s, .916, 0], .014)
     g.turn('y', s * .685, 0, 0, [[.92, .014], [.952, .015, brass], [.959, .023, gold],
       [.964, .016, brass], [.976, .024, brass], [.989, .017, gold], [1, 0, glint]], 8)
@@ -198,47 +189,38 @@ function canopy(g) {
   // Stretched canvas over the centre rail. Each stripe flares towards
   // the edge, with a small fold in the middle and a dip between the poles.
   const stripes = 11
-  const pitch = [0, .38, 1]
   const edge = u => .858 - .007 * (1 - u * u)
-  function cloth(u, t, s, lift = 0) {
-    return [u * (.685 + .062 * t), edge(u) + (1 - t) * .09 - .013 * Math.sin(t * Math.PI)
-      + lift, s * .305 * t]
-  }
+  const cloth = (u, t, s, lift = 0) =>
+    [u * (.685 + .062 * t), edge(u) + (1 - t) * .09 - .013 * sin(t * Math.PI) + lift, s * .305 * t]
   // The narrow binding follows the rounded hem even as the fabric
   // bellies out. Use the same cut on the short ends of the awning.
   function scallop(a, b, ink, dx, dz, light) {
-    const at = (t, h, bow) => [a[0] + (b[0] - a[0]) * t + dx * bow,
-      a[1] + (b[1] - a[1]) * t - h, a[2] + (b[2] - a[2]) * t + dz * bow]
     const cuts = dz > 0
       ? [[0, .034, .79], [.09, .053, 1.13], [.29, .068, 1.02], [.5, .073, .96],
         [.71, .068, .91], [.91, .053, .79], [1, .034, .68]]
       : [[0, .034, .79], [.167, .061, 1.1], [.5, .073, .96], [.833, .061, .84], [1, .034, .68]]
-    let last
-    for (const [t, drop, tone] of cuts) {
-      const bow = .011 * Math.sin(t * Math.PI)
-      const top = at(t, 0, 0), hem = at(t, drop - .007, bow), hemEdge = at(t, drop, bow + .002)
-      if (last) {
-        g.face(ink, [last.hem, hem, top, last.top], light * tone * .81, light * tone * 1.12)
-        g.face(ink === cream ? brass : gold, [last.hemEdge, hemEdge, hem, last.hem],
-          light * tone * .81, light * tone * 1.19)
-      }
-      last = { top, hem, hemEdge }
-    }
+    const rows = cuts.map(([t, drop]) => {
+      const top = between(a, b, t), bow = .011 * sin(t * Math.PI)
+      const hem = (h, d) => shift(top, dx * d, -h, dz * d)
+      return [hem(drop, bow + .002), hem(drop - .007, bow), top]
+    })
+    adjacent(rows, (last, row, i) => {
+      const k = light * cuts[i][2]
+      g.face(ink, strip(last, row, 1), k * .81, k * 1.12)
+      g.face(ink === cream ? brass : gold, strip(last, row, 0), k * .81, k * 1.19)
+    })
   }
   for (const s of sides) {
+    const light = s > 0 ? 1.24 : .82
     for (let i = 0; i < stripes; i++) {
-      const a = 2 * i / stripes - 1, b = 2 * (i + 1) / stripes - 1
+      const a = 2 * i / stripes - 1, b = 2 * (i + 1) / stripes - 1, m = (a + b) / 2
       const ink = i % 2 ? cream : jade
-      const at = (u, t) => cloth(u, t, s, u === a || u === b ? 0 : .005 * (1 - t))
-      for (let j = 1; j < pitch.length; j++) {
-        const t = pitch[j - 1], v = pitch[j], m = (a + b) / 2
-        const light = s > 0 ? 1.24 : .82
-        g.face(ink, [at(a, v), at(m, v), at(m, t), at(a, t)], light, light * 1.24)
-        g.face(ink, [at(m, v), at(b, v), at(b, t), at(m, t)], light * .83, light)
-        if (ink === jade) {
-          const seam = (u, t) => cloth(u, t, s, .0012)
-          g.face(fern, [seam(a, v), seam(a + .007, v), seam(a + .007, t), seam(a, t)], .77, 1.18)
-        }
+      const at = (u, t, lift = u === m ? .005 * (1 - t) : 0) => cloth(u, t, s, lift)
+      for (const [t, v] of [[0, .38], [.38, 1]]) {
+        const panel = (x, y, lift) => [at(x, v, lift), at(y, v, lift), at(y, t, lift), at(x, t, lift)]
+        g.face(ink, panel(a, m), light, light * 1.24)
+        g.face(ink, panel(m, b), light * .83, light)
+        if (ink === jade) g.face(fern, panel(a, a + .007, .0012), .77, 1.18)
       }
       scallop(at(a, 1), at(b, 1), ink, 0, s, s > 0 ? 1 : .83)
     }
@@ -262,15 +244,10 @@ function boiler(g, x) {
     [.266, .098], [.247, .113], [.223, .12], [-.223, .12], [-.247, .113],
     [-.266, .098], [-.274, .078], [-.274, .013]]
   const light = [.37, .49, .68, .74, .89, 1.28, 1.38, 1.56, 1.45, 1.25, 1.09, .72]
-  let last
-  for (const [z, w, h, ink] of [[-.147, .95, .8, claret], [-.128, 1, 1, ruby],
-    [.094, 1, 1, ruby], [.115, .976, .935, poppy], [.123, .945, .82, ruby]]) {
-    const ring = shape.map(([u, v]) => [x + u * w, .611 + (v - .06) * h, z])
-    if (!last) g.face(claret, ring, .69, .93)
-    else g.band(ink, last, ring, 1, 1.13, light)
-    last = ring
-  }
-  g.face(ruby, last, .7, 1.2)
+  const section = (z, w, h) => shape.map(([u, v]) => [x + u * w, .611 + (v - .06) * h, z])
+  const fascia = casting(g, [[-.147, .95, .8, claret], [-.128, 1, 1, ruby], [.094, 1, 1, ruby],
+    [.115, .976, .935, poppy], [.123, .945, .82, ruby]], section, light, 1, 1.13, [.69, .93])
+  g.face(ruby, fascia, .7, 1.2)
   // A low warming plate and stamped vents continue round the back.
   g.box(steel, x - .211, x + .211, .67, .677, -.106, .071)
   g.panel(shine, x - .207, x + .207, .673, .677, .072)
@@ -315,12 +292,11 @@ function boiler(g, x) {
   }
 }
 
-function cup(g, x, y, z, r, s, filled) {
-  const profile = [[0, .52 * r], [.11 * r, .57 * r, brass], [.39 * r, .83 * r, cream],
-    [.91 * r, r, cream], [1.04 * r, r, shine], [1.04 * r, .84 * r, cream]]
-  if (filled) profile.push([.95 * r, .83 * r, honey], [.95 * r, 0, bark])
-  else profile.push([.66 * r, .73 * r, 0xd3a675], [.66 * r, 0, 0xc58e65])
-  g.turn('y', x, y, z, profile, 8)
+function cup(g, x, y, z, r, s, filled = false) {
+  const well = filled ? [[.95, .83, honey], [.95, 0, bark]] : [[.66, .73, 0xd3a675], [.66, 0, 0xc58e65]]
+  const profile = [[0, .52], [.11, .57, brass], [.39, .83, cream],
+    [.91, 1, cream], [1.04, 1, shine], [1.04, .84, cream], ...well]
+  g.turn('y', x, y, z, profile.map(([h, w, ink]) => [h * r, w * r, ink]), 8)
   handle(g, x, y, z, r, s, .085 * r)
 }
 
@@ -332,8 +308,7 @@ function machine(g) {
   g.panel(shine, x - .244, x + .244, .428, .434, .211)
   for (let i = -10; i <= 10; i++) {
     const u = x + i * .022
-    g.face(silver, [[u, .442, .053], [u + .01, .442, .053],
-      [u + .01, .442, .193], [u, .442, .193]], .68, 1.17)
+    g.face(silver, board(u, u + .01, .442, .442, .053, .193), .68, 1.17)
   }
   g.box(claret, x - .249, x + .249, .437, .571, -.139, .042)
   g.panel(0x244452, x - .221, x + .221, .44, .552, .044, 1.38, .47)
@@ -382,23 +357,19 @@ function grinder(g) {
   g.turn('y', x, 0, z, [[.565, .036], [.611, .087, 0x874026], [.651, .087, walnut],
     [.662, .087, 0xcba76a], [.666, .094, gold], [.678, .094, pine],
     [.686, .079, jade], [.686, 0, pine]], 12)
-  const pane = .087 * Math.cos(Math.PI / 12)
+  const pane = .087 * cos(Math.PI / 12)
   for (let i = 0; i < 12; i++) {
-    const a = (i + .5) * Math.PI / 6
-    const at = (u, y, r = pane + .0007) => [x + Math.cos(a) * r - Math.sin(a) * u, y,
-      z + Math.sin(a) * r + Math.cos(a) * u]
-    const tilt = i % 2 ? .008 : -.007
-    const y = .63 + .004 * Math.sin(i * 4)
-    g.face(i % 3 ? chestnut : 0x80331b, [at(-.02, y - tilt), at(-.009, y - .014),
-      at(.012, y - .012), at(.02, y + tilt), at(.01, y + .015), at(-.011, y + .012)], .66, 1.53)
-    const groove = pane + .0015
-    g.face(walnut, [at(-.018, y - tilt, groove), at(.002, y - .004, groove),
-      at(.017, y + tilt, groove), at(-.001, y + .003, groove)])
+    const a = (i + .5) * Math.PI / 6, c = cos(a), s = sin(a)
+    const detail = (ink, depth, path, low, high) => g.face(ink, path.map(([u, y, r = depth]) =>
+      [x + c * r - s * u, y, z + s * r + c * u]), low, high)
+    const tilt = i % 2 ? .008 : -.007, y = .63 + .004 * sin(i * 4)
+    detail(i % 3 ? chestnut : 0x80331b, pane + .0007, [[-.02, y - tilt], [-.009, y - .014],
+      [.012, y - .012], [.02, y + tilt], [.01, y + .015], [-.011, y + .012]], .66, 1.53)
+    detail(walnut, pane + .0015, [[-.018, y - tilt], [.002, y - .004], [.017, y + tilt], [-.001, y + .003]])
     if (i % 3 === 1) {
       const glass = pane + .0023
-      g.face(shine, [at(-.012, .611, glass), at(-.006, .615, glass),
-        at(.007, .66, glass), at(-.007, .66, glass)], .52, 1.17)
-      g.face(glint, [at(-.012, .59, .065), at(-.007, .611, glass), at(-.012, .611, glass)], .6, .79)
+      detail(shine, glass, [[-.012, .611], [-.006, .615], [.007, .66], [-.007, .66]], .52, 1.17)
+      detail(glint, glass, [[-.012, .59, .065], [-.007, .611], [-.012, .611]], .6, .79)
     }
   }
 }
@@ -407,20 +378,11 @@ function service(g) {
   const x = -.454
   g.turn('y', x, counter, .067, [[0, .062], [.013, .089, cream],
     [.019, .089, gold], [.019, 0, cream]], 10)
-  for (let i = 0; i < 3; i++) {
-    cup(g, x, .423 + i * .049, .067, .058, i % 2 ? -1 : 1, false)
-  }
+  for (let i = 0; i < 3; i++) cup(g, x, .423 + i * .049, .067, .058, i % 2 ? -1 : 1)
 }
 
-export function create(name) {
-  if (name !== 'coffee') throw new Error('Unknown coffee landmark ' + name)
+export function create() {
   const g = craft()
-  runningGear(g)
-  cabinet(g)
-  inlay(g)
-  canopy(g)
-  machine(g)
-  grinder(g)
-  service(g)
+  for (const build of [runningGear, cabinet, inlay, canopy, machine, grinder, service]) build(g)
   return g.mesh()
 }

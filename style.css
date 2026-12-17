@@ -55,8 +55,7 @@ header > * { pointer-events: auto }
   box-shadow: 0 3px #bd925a, 0 5px 2px #66341045, 2px 7px 10px #3e231c25;
 }
 /* The map ticket and bookmark cast shadows along their cut edges. */
-.paper:is(.map-button, .advance) {
-  --tilt: -1deg;
+button.paper {
   isolation: isolate;
   white-space: nowrap;
   border-radius: 6px;
@@ -64,7 +63,7 @@ header > * { pointer-events: auto }
   filter: drop-shadow(0 var(--depth, 2px) var(--edge)) drop-shadow(0 1px var(--underside)) drop-shadow(1px 3px 3px #4d2b1952);
   transition: transform .16s, filter .16s;
 }
-.paper.map-button, :where(.trail) .paper.links { padding: 0; gap: 0 }
+.paper.map-button, :where(.trail) .paper.tools { padding: 0; gap: 0 }
 .paper.map-button {
   --tilt: -1.3deg;
   --edge: #d5a768;
@@ -73,13 +72,12 @@ header > * { pointer-events: auto }
   --nick: 3px;
   position: relative;
 }
-.map-button::before, .advance::before, .advance::after {
-  content: "";
+:is(.map-button, .advance, .route, .locator)::before, .advance::after {
+  content: '';
   position: absolute;
-  inset: 0;
-  z-index: -1;
   pointer-events: none;
 }
+:is(.map-button, .advance)::before, .advance::after { inset: 0; z-index: -1 }
 .map-button::before {
   --split: calc(100% - var(--stub));
   background: linear-gradient(90deg, #fff8e766 var(--split), var(--stub-tint, #f2cf884a) var(--split)), var(--fiber);
@@ -108,31 +106,31 @@ header > * { pointer-events: auto }
   font-variant-numeric: tabular-nums;
   border-left: 1.5px dashed #ad7743;
 }
-:where(.trail) .paper.links {
+:where(.trail) .paper.tools {
   border-radius: 9px 7px 8px 6px;
   transform: rotate(1.2deg);
   align-items: stretch;
   background: var(--ticket);
   box-shadow: 0 2px #d5a768, 0 3px #925b33, 1px 6px 7px #4d2b1942;
 }
-.links a, .itinerary nav a { display: flex; align-items: center }
-.links a { gap: .33em; position: relative }
-:where(.trail) .links a, .itinerary nav a { transition: background-color .16s, color .16s }
-:where(.trail) .links a {
+.tools a, .itinerary nav a, .trail .note, :where(.trail) .chapter { display: flex; align-items: center }
+.tools a { gap: .33em; position: relative }
+:where(.trail) .tools a, .itinerary nav a { transition: background-color .16s, color .16s }
+:where(.trail) .tools a {
   padding-inline: .7em;
   border-radius: 5px;
 }
-.trail .links .about::after {
+.trail .tools a:not(.profile)::after {
   content: '';
   position: absolute;
   inset: 17% 0 17% auto;
   border-right: 1.5px dashed #ad7743;
 }
-.links a:focus-visible { outline-offset: -2px; color: #932e1b }
-.links a:active { color: #812914 }
-.trail .links a:active { background: #e2a64b55 }
-.trail .links .line { transition: transform .2s }
-:where(.trail) .line { width: 21px; stroke-width: 2.6 }
+.tools a:focus-visible { outline-offset: -2px; color: #932e1b }
+.tools a:active { color: #812914 }
+.trail .tools a:active { background: #e2a64b55 }
+.trail .tools svg { transition: transform .2s }
+:where(.trail) svg { width: 21px; stroke-width: 2.6 }
 /* A fragment link must never scroll the fixed stage inside its own box. */
 .trail .stage {
   inset: 0;
@@ -186,13 +184,6 @@ header > * { pointer-events: auto }
   background: url(assets/level/starlight.webp) center top / cover no-repeat;
   mask-image: linear-gradient(black 52%, transparent 98%);
 }
-@media (max-aspect-ratio: 9/10) {
-  .night { --mx: 10.5%; --my: calc(34.2% + var(--sky-offset) * .6); --luna: min(13.7vw, 7.5svh) }
-  .night::before { background-image: url(assets/level/starlight-tall.webp) }
-}
-@media (max-width: 564px) and (max-height: 529px) {
-  .night { --mx: 5.9%; --my: 31%; --luna: min(8vw, 8.5svh) }
-}
 @media (forced-colors: none) {
   .trail #hobbies .note { color: #0c3028 }
 }
@@ -206,34 +197,13 @@ header > * { pointer-events: auto }
 .starting:has(#summit[data-opening]) .night { opacity: 1 }
 .starting:has(:is(#before-foster, #summit, #hobbies)[data-opening]) .skyline { display: none }
 .starting:has(:is(#travel, #hobbies)[data-opening]) .foothills { opacity: .99; transform: translateX(-50%) }
-.starting:has(.chapter[data-opening]) .pennant { display: none }
 .starting .journal:has([data-opening]) section:not([data-opening]),
 .starting .journal:not(:has([data-opening])) .chapter,
-.starting :is(.weather,.advance,.map-button) { display: none }
-.starting :is(.hiker,.sun) { visibility: hidden }
-/* Give the reading link the map's place while the illustrated view loads.
-   Its label can wrap when a reader increases the text spacing. */
-.starting header { column-gap: 12px; align-items: flex-start }
+.starting :is(.weather, .advance, .map-button) { display: none }
+.starting :is(.hiker, .sun) { visibility: hidden }
 .starting header > .tools { margin-left: auto }
-.skip, .announcement { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-.starting .skip { position: relative; text-align: center; text-wrap: balance }
 /* Keep the live text in the viewport when a screen reader browses to it. */
-.announcement { top: 0; left: 0 }
-:root:not(.starting,.interrupted) header > .skip:not(:focus-visible) { padding: 0; min-height: 0 }
-.skip:focus-visible, :is(.starting,.interrupted) header > .skip {
-  clip-path: none;
-  z-index: 3;
-  width: auto;
-  height: auto;
-  padding: 0 16px;
-}
-:root:not(.starting) .skip:focus-visible, .interrupted header > .skip {
-  inset: auto 0 max(5svh, var(--safe-bottom) + 12px);
-  margin-inline: auto;
-  min-height: 44px;
-  width: max-content;
-}
-body:has(.skip:focus-visible) .advance { opacity: 0 }
+.announcement { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 /* The canvas can turn opaque during context loss. Leave the painted view
    in place and hide the walker while the ground is unavailable. */
 .interrupted :is(.advance, .terrain, .hiker) { visibility: hidden }
@@ -276,7 +246,7 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
 }
 .foliage.sedges { translate: 0 13%; width: min(20vw, 31svh, 430px) }
 .foliage.bank { translate: 2% 22%; width: min(24vw, 38svh, 464px) }
-.foliage:is(.bluebonnets, .lupines, .mushrooms) { width: min(18.8vw, 29svh, 420px) }
+.foliage:is(.bluebonnets, .mushrooms) { width: min(18.8vw, 29svh, 420px) }
 .foliage.maple { top: max(14.3svh, var(--safe-top) + 62px) }
 .foliage.daisies { width: min(17.5vw, 28svh, 380px); translate: 7% 9% }
 .foliage.cypress {
@@ -285,25 +255,12 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   translate: 1% 0;
 }
 /* On smaller tablets the route sits lower to clear the sun. */
-@media (min-width: 776px) and (max-width: 969px) and (min-height: 486px) {
+@media (776px <= width <= 969px) and (min-height: 486px) {
   .foliage.ground.right { max-width: calc(90svh - 355px) }
 }
 @media (min-width: 970px) and (min-height: 486px) {
   .foliage.sedges { max-width: calc(65svh - 170px) }
   .foliage.cypress { max-width: calc(56svh - 194px) }
-}
-@media (max-aspect-ratio: 9/10) {
-  .foliage.bough {
-    width: min(21vw, 10.2svh);
-    top: max(10.25svh, 2.6svh + 56px, var(--safe-top) + 62px);
-  }
-  .foliage.ground { width: min(29vw, 14.2svh, 50vw - 90px) }
-  .foliage.ground.daisies { width: min(25vw, 14svh, 50vw - 87px); translate: 26% 18% }
-  .foliage.cypress { top: calc(31% + var(--sky-offset) * .6); width: min(22vw, 50vw - 84px) }
-  .foliage.poppies { translate: -11% 22% }
-}
-@media (max-width: 365px) and (max-height: 529px) {
-  .foliage.cypress { width: 14vw }
 }
 
 /* The Cascades are three paper panoramas, each cut around its own skyline.
@@ -338,23 +295,19 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   background: 0 0 / 100% 100% no-repeat;
   animation: reel 1.74s steps(16) infinite;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .pennant { overflow: hidden; background: none }
-  .pennant::after { content: ''; background-image: url(assets/level/flutter.webp); animation-duration: 1.62s }
-  @keyframes reel { to { transform: translateX(-100%) } }
-}
 @media (max-width: 690px) {
   .skyline .divide { background-image: url(assets/web/divide-small.webp?no-inline) }
   .skyline .timberline { background-image: url(assets/web/timberline-small.webp) }
 }
 .foothills {
+  --painting: url(assets/web/alpenglow-wide.webp);
   left: 50%;
   top: 36%;
   width: max(100%, 130svh);
   height: 27%;
   opacity: 0;
 }
-.starting:has(:is(#travel, #hobbies)[data-opening]) .foothills, .foothills.nearby { background-image: url(assets/web/alpenglow-wide.webp) }
+.starting:has(:is(#travel, #hobbies)[data-opening]) .foothills, .foothills.nearby { background-image: var(--painting) }
 .trail .stage::after, .sun.warm::before { content: ''; position: absolute }
 .trail .stage::after { inset: 0; background: var(--grain); opacity: .42 }
 .trail .journal { z-index: 1 }
@@ -362,7 +315,7 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
 .sun img { position: relative }
 .sun img[loading="lazy"] { display: none }
 .sun.warm::before {
-  background: url(assets/level/glow.webp) 100% 0 / 300% 100% no-repeat;
+  background: url(assets/level/glow.webp?no-inline) 100% 0 / 300% 100% no-repeat;
   inset: -20%;
   opacity: var(--dusk);
 }
@@ -387,20 +340,20 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
 .hiker, .figure { transform-origin: 50% 94.7% }
 .hiker { aspect-ratio: 222 / 284; height: min(22svh, 19vw); will-change: transform }
 .figure { position: relative; height: 100%; overflow: hidden }
-.stride { display: block; width: 1200%; height: 100%; will-change: transform }
+.stride { width: 1200%; height: 100%; will-change: transform }
 .walking .pose { opacity: 0 }
 .shadow {
   position: absolute;
-  width: 66%;
-  left: 16%;
-  height: 9%;
-  bottom: .6%;
+  width: 72%;
+  left: 14%;
+  height: 10%;
+  bottom: .2%;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, #40241fd1, #5433258a 40%, transparent 69%);
+  background: radial-gradient(ellipse closest-side, #321c1d99, transparent 68%),
+    radial-gradient(ellipse closest-side, #45241dac 22%, #58332255 63%, transparent);
 }
 .trail section { position: absolute; inset-inline: 0; text-align: center; margin: auto; pointer-events: auto }
-.intro { top: 8.6%; width: fit-content }
-.trail .note, :where(.trail) .chapter { display: flex; align-items: center }
+.intro { top: 11.5%; width: fit-content }
 .trail .note {
   font: 700 clamp(28px, min(3.3vw,5.4svh), 63px)/1.1 Caveat, cursive;
   transform: rotate(-4deg);
@@ -434,10 +387,8 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   text-shadow: 0 .038em #fff1c7;
   filter: drop-shadow(0 .032em 0 #b07943) drop-shadow(.012em .04em .029em #4d2b134f);
 }
-:where(.trail) p { margin-inline: auto }
-.intro p { font-size: clamp(18px, min(1.95vw,2.85svh), 36px); line-height: 1.3; margin-top: .85em }
-.dot { color: #bd4228; padding-inline: .17em }
 :where(.trail) .chapter {
+  --available-width: calc(95vw - 2 * max(var(--safe-left), var(--safe-right)));
   top: 7.5%;
   width: 62%;
   height: 29%;
@@ -459,8 +410,11 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   right: max(var(--gutter) - 14px, var(--safe-right) + 8px);
   transform: translateY(-50%);
   filter: drop-shadow(1px 2px 1.6px #47261975);
+  transition: opacity .18s;
 }
-.route::before, .locator::before { content: ''; position: absolute; pointer-events: none }
+@media (forced-colors: none) {
+  .stage:has(.walking) ~ .route:not(:hover, :focus-within) { opacity: .28 }
+}
 .route::before {
   inset: 6.25% 0;
   background: url(assets/switchbacks.svg) 0 0 / 100% 100% no-repeat;
@@ -522,6 +476,7 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   .route { top: clamp(50%, 30% + 148px, 60%) }
 }
 .paper.advance {
+  --tilt: -1deg;
   --edge: #0b3027;
   --underside: #60351e;
   --ribbon: 32px;
@@ -548,48 +503,14 @@ body:has(.skip:focus-visible) .advance { opacity: 0 }
   background: var(--grain), linear-gradient(#ffe7a7 2px, #ffd261 2.5px, #ffbd42);
   clip-path: polygon(1px .5px, calc(100% - 1px) 0, 100% calc(100% - .5px), 50% calc(100% - 7px), 0 100%);
 }
-.advance.return::after { inset-block: calc(-1 * var(--tail)) 0; transform: rotate(180deg) }
-.advance .line { color: var(--ink); stroke-width: 3 }
-.advance.return svg { transform: rotate(180deg) }
-.paper:is(.map-button,.advance):focus-visible {
+.advance.return::after { inset-block: calc(-1 * var(--tail)) 0 }
+.advance svg { color: var(--ink); stroke-width: 3 }
+.advance.return::after, .advance.return svg { transform: rotate(180deg) }
+button.paper:focus-visible {
   outline-offset: 6px;
   box-shadow: 0 0 0 10px var(--paper);
 }
-.trail :is(.skip, .chapter .profile):focus-visible { box-shadow: 0 0 0 9px var(--paper) }
-@media (forced-colors: active) {
-  /* The landscape can be as dark or light as the system outline. Give
-     it a Canvas backing without overriding the visitor's text colors. */
-  .trail .skip:focus-visible { overflow: visible }
-  .trail .paper:is(.advance, .map-button, .skip, .profile):focus-visible::before {
-    content: '';
-    position: absolute;
-    inset: -2px;
-    z-index: -1;
-    pointer-events: none;
-    display: block;
-    clip-path: none;
-    background: none;
-    border-radius: inherit;
-    forced-color-adjust: none;
-    box-shadow: 0 0 0 11px Canvas;
-  }
-  .paper:is(.advance, .map-button) { color: ButtonText; border: 2px solid ButtonText; text-shadow: none; filter: none }
-  .locator::after { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none }
-  .route a::after { border-color: ButtonText }
-  .advance::after, .advance::before, .map-button::before { display: none }
-  .trail :is(h1, h2) { -webkit-text-stroke: 0; filter: none; text-shadow: none }
-  .trail :is(dialog, .paper, .route span, .close, .motion) { background: Canvas; filter: none }
-  .trail :is(.close, .advance) .line { color: ButtonText }
-  .trail .itinerary nav a[aria-current] .map-label { text-decoration: underline; text-underline-offset: .18em }
-  .trail .itinerary a[aria-current] b, .trail a[aria-current] .plot::before {
-    background: Highlight;
-    color: HighlightText;
-    border-color: Canvas;
-    box-shadow: none;
-    forced-color-adjust: none;
-  }
-  .trail a:focus-visible .plot::before { outline-color: LinkText }
-}
+.trail a.paper:focus-visible { box-shadow: 0 0 0 9px var(--paper) }
 dialog {
   --pad: 14px;
   --sheet: min(94vw, 100vw - var(--safe-left) - var(--safe-right) - 14px);
@@ -611,13 +532,6 @@ dialog {
 }
 dialog[open] { display: flex; align-items: safe center; overflow: auto }
 dialog::backdrop { background: #102c2ccb }
-@media (prefers-reduced-motion: no-preference) {
-  dialog, dialog::backdrop { transition: opacity .2s, display .2s allow-discrete, overlay .2s allow-discrete }
-  dialog:not([open]), dialog:not([open])::backdrop { opacity: 0; pointer-events: none }
-  @starting-style {
-    dialog[open], dialog[open]::backdrop { opacity: 0 }
-  }
-}
 .close, .plot { position: absolute; width: 44px; height: 44px }
 .close, .plot::before {
   border-radius: 50%;
@@ -705,6 +619,37 @@ button.motion:enabled:active, .map-actions > :active { transform: translateY(1.5
 .motion-status { font-weight: 750 }
 .motion:disabled::after { display: none }
 @media (forced-colors: active) {
+  /* The landscape can be as dark or light as the system outline. Give
+     it a Canvas backing without overriding the visitor's text colors. */
+  .trail .paper:focus-visible::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    z-index: -1;
+    pointer-events: none;
+    display: block;
+    clip-path: none;
+    background: none;
+    border-radius: inherit;
+    forced-color-adjust: none;
+    box-shadow: 0 0 0 11px Canvas;
+  }
+  .paper:is(.map-button, .advance) { color: ButtonText; border: 2px solid ButtonText; text-shadow: none; filter: none }
+  .locator::after { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none }
+  .route a::after { border-color: ButtonText }
+  :is(.map-button, .advance)::before, .advance::after { display: none }
+  .trail :is(h1, h2) { -webkit-text-stroke: 0; filter: none; text-shadow: none }
+  .trail :is(dialog, .paper, .route span, .close, .motion) { background: Canvas }
+  .trail :is(.close, .advance) svg { color: ButtonText }
+  .trail .itinerary nav a[aria-current] .map-label { text-decoration: underline; text-underline-offset: .18em }
+  .trail .itinerary a[aria-current] b, .trail a[aria-current] .plot::before {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Canvas;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+  .trail a:focus-visible .plot::before { outline-color: LinkText }
   .trail .itinerary :is(h2, p) { color: CanvasText }
   .trail .itinerary a:any-link { color: LinkText }
   .trail .itinerary button:enabled { color: ButtonText }
@@ -741,10 +686,17 @@ a:focus-visible .plot::before {
   box-shadow: 0 0 0 5px var(--paper);
 }
 @media (hover: hover) {
+  .trail a.paper:hover { transform: translateY(-3px) rotate(-2deg); box-shadow: 0 4px #bc8a4c, 0 10px 10px #35221736 }
+  button.paper:hover { --depth: 3px; transform: translateY(-2px) rotate(var(--tilt)) }
+  .route a:not([aria-current], :active):hover::after { transform: scale(1.2); background: #ffbf45 }
+  .route a:hover span { display: block }
+  .trail .tools a:hover:not(:active) { background: #edbb6c38; color: #982e19; text-decoration: underline; text-underline-offset: .22em }
+  .trail .tools .profile:hover svg { transform: translate(1.5px,-1.5px) }
+  .map-button:hover .folded-map { transform: translate(-3%, -3%) rotate(-10deg) }
   .close:hover:not(:active) { color: #992f19; background: #f7e5bf }
   .map-actions > :hover, button.motion:enabled:hover { color: #982e19 }
   .map-actions > :hover { text-decoration-thickness: .14em }
-  .itinerary nav a:hover:not([aria-current],:active) { background: #edab5129 }
+  .itinerary nav a:hover:not([aria-current], :active) { background: #edab5129 }
   .itinerary nav a:hover:not([aria-current], :focus-visible, :active) b { background: #ffcd64 }
   .itinerary nav a:hover .map-label { text-decoration: underline; text-underline-offset: .18em }
   a:hover:not(:focus-visible) .plot::before { outline: 2px solid var(--ink) }
@@ -753,6 +705,8 @@ a:focus-visible .plot::before {
 }
 .itinerary nav a:active { background: #e9a85260 }
 .itinerary a:active .plot::before { transform: scale(.94) }
+.trail a.paper:active { transform: translateY(2px); box-shadow: 0 1px #bc8a4c }
+button.paper:active { --depth: 1px; transform: translateY(2px) rotate(var(--tilt)) }
 dialog .stamp {
   /* On a small chart, leave room for a pin and its keyboard focus ring. */
   --lift: max(0px, 22px - var(--chart) * .064);
@@ -780,8 +734,8 @@ dialog a:last-child .stamp { display: none }
     padding: 0;
   }
   .itinerary h2 { font-size: clamp(30px,min(10vw,5.4svh),44px) }
-  .chart, .plot, .itinerary .read-story svg { display: none }
-  .itinerary .map-actions { font-size: clamp(14px, 4vw, 16px) }
+  .chart, .plot, .read-story svg { display: none }
+  .map-actions { font-size: clamp(14px, 4vw, 16px) }
   dialog:not(.visual) #stops { min-height: 50px }
   .itinerary nav { margin-bottom: 4px; overflow-y: auto; overscroll-behavior: contain; scroll-padding: 8px }
   .itinerary nav a {
@@ -792,21 +746,21 @@ dialog a:last-child .stamp { display: none }
   }
   .itinerary nav a .stamp { display: block; width: clamp(33px, min(9.4vw,5.4svh), 43px); position: static; transform: none }
   .itinerary b { font-size: 20px }
-  .itinerary .endpoints { margin-bottom: 12px; font-size: 21px }
+  .endpoints { margin-bottom: 12px; font-size: 21px }
   .close { right: 5px; top: calc(var(--pad) - 3px) }
 }
 @media (max-width: 362px), (max-height: 665px) {
-  .itinerary .endpoints { display: none }
-}
-@media (max-width: 362px), (max-width: 775px) and (max-height: 665px), (max-height: 602px) {
-  .itinerary nav a { font-size: 14px; gap: 6px; min-height: 44px }
-  .itinerary nav a .stamp { width: 32px }
-  .itinerary h2 { font-size: min(32px, (100vw - var(--safe-left) - var(--safe-right)) * .1); min-height: 30px; margin-bottom: 10px }
-  .close { top: max(2px, var(--pad) - 6px) }
-}
-@media (min-width: 776px) and (max-height: 665px) {
-  .itinerary h2 { margin-bottom: 12px }
-  .close { top: var(--pad) }
+  .endpoints { display: none }
+  @media (max-width: 775px), (max-height: 602px) {
+    .itinerary nav a { font-size: 14px; gap: 6px; min-height: 44px }
+    .itinerary nav a .stamp { width: 32px }
+    .itinerary h2 { font-size: min(32px, (100vw - var(--safe-left) - var(--safe-right)) * .1); min-height: 30px; margin-bottom: 10px }
+    .close { top: max(2px, var(--pad) - 6px) }
+  }
+  @media (min-width: 776px) {
+    .itinerary h2 { margin-bottom: 12px }
+    .close { top: var(--pad) }
+  }
 }
 @media (max-width: 362px) {
   dialog { --pad: 9px }
@@ -825,11 +779,11 @@ dialog a:last-child .stamp { display: none }
 }
 @media (min-width: 495px) and (max-height: 602px) {
   .itinerary { width: min(clamp(460px, 84vw, 680px), var(--inside)) }
-  .itinerary nav { display: grid; grid-template-columns: minmax(0,1.16fr) minmax(0,1fr); grid-template-rows: repeat(4,1fr); grid-auto-flow: column; column-gap: 12px }
+  .itinerary nav { display: grid; grid-template: repeat(4, 1fr) / minmax(0, 1.16fr) minmax(0, 1fr); grid-auto-flow: column; column-gap: 12px }
   .itinerary nav a { padding-inline: 4px 8px; gap: 5px; font-size: clamp(13px,2.62vw,14px) }
   .itinerary nav a:nth-child(4n) { border-bottom: 1px dashed #c39c67 }
   .itinerary nav a .stamp { display: none }
-  .itinerary .map-actions { margin-top: 3px }
+  .map-actions { margin-top: 3px }
 }
 /* Each landmark and its pin share a link. Round targets keep neighboring
    bends separate, even if safe-area insets leave little room for the map. */
@@ -854,7 +808,7 @@ dialog a:last-child .stamp { display: none }
     border-radius: 7px;
     box-shadow: var(--map-shadow);
   }
-  .visual #stops a, .visual #stops .plot {
+  .visual #stops :is(a, .plot) {
     --target: min(44px, var(--chart) * .24);
     display: grid;
     width: var(--target);
@@ -882,10 +836,10 @@ dialog a:last-child .stamp { display: none }
     top: calc(50% + var(--chart) * (var(--sy) - var(--y)) / 360);
     transform: translate(var(--stamp-shift));
   }
-}
-@media (max-width: 775px) and (min-height: 521px) and (max-height: 620px) {
-  /* Let the map use the space saved by the compact title and controls. */
-  dialog.visual { --pad: 9px; --reserved: calc(104px + 2 * var(--row-height, 44px)) }
+  @media (max-height: 620px) {
+    /* Let the map use the space saved by the compact title and controls. */
+    dialog.visual { --pad: 9px; --reserved: calc(104px + 2 * var(--row-height, 44px)) }
+  }
 }
 @media (max-height: 390px) and (min-width: 495px) {
   dialog { --pad: 9px }
@@ -900,104 +854,113 @@ dialog a:last-child .stamp { display: none }
   .itinerary { max-height: none }
   .itinerary nav { overflow: visible }
 }
-@media (hover: hover) {
-  .trail .paper:is(.skip, .profile):hover { transform: translateY(-3px) rotate(-2deg); box-shadow: 0 4px #bc8a4c, 0 10px 10px #35221736 }
-  .paper:is(.map-button,.advance):hover { --depth: 3px; transform: translateY(-2px) rotate(var(--tilt)) }
-  .route a:not([aria-current],:active):hover::after { transform: scale(1.2); background: #ffbf45 }
-  .route a:hover span { display: block }
-  .trail .links a:hover:not(:active) { background: #edbb6c38; color: #982e19; text-decoration: underline; text-underline-offset: .22em }
-  .trail .tools .profile:hover .line { transform: translate(1.5px,-1.5px) }
-  .map-button:hover .folded-map { transform: translate(-3%, -3%) rotate(-10deg) }
+
+/* Let longer captions use the open sky, including with increased text spacing. */
+.trail #quantum p { min-width: min(23em * var(--extra-leading), var(--available-width)) }
+.trail :is(#travel, #hobbies) p { min-width: min(20.25em + 7.75em * var(--extra-leading), var(--available-width)) }
+.trail #td p {
+  min-width: min(29.25em + 10.25em * var(--extra-leading), var(--available-width));
+  max-width: min(100%, 36em);
+  margin-top: .48em;
+  line-height: 1.25;
 }
-.trail .paper:is(.skip, .profile):active { transform: translateY(2px); box-shadow: 0 1px #bc8a4c }
-.paper:is(.map-button,.advance):active { --depth: 1px; transform: translateY(2px) rotate(var(--tilt)) }
+.trail .chapter:where(#td) .note { margin-bottom: .22em }
+@media (min-height: 550px) {
+  .trail .returning { display: block; margin-top: .13em }
+}
 /* Shorter windows still need a line of open sky between the toolbar and
    the type. Keep the page controls in place when a tablet rotates. */
 @media (aspect-ratio > 9/10) {
   .chapter:where(#quantum, #before-foster) { top: 12% }
-  .chapter:where(#td) { top: 13%; height: 22.5% }
+  .chapter:where(#td) { top: 12.5%; height: 22%; width: 69% }
+  .trail #td p { font-size: clamp(14px,min(1.58vw,2.2svh),30px) }
   .chapter:where(#travel) { top: 10% }
-  .chapter:where(#travel) p { max-width: min(38vw, 18.5em) }
-}
-/* A shorter second line leaves space for the steam as the train passes. */
-.trail #td p { max-width: min(100%, 21.5em); text-wrap: pretty; margin-top: .56em; line-height: 1.25 }
-.trail .chapter:where(#td) .note { margin-bottom: .22em }
-@media (aspect-ratio > 9/10) and ((max-width: 966px) or (max-height: 620px)) {
-  .paper.map-button { --nick: 0px; --stub: 20px; --stub-tint: #fff8e766 }
-  header { top: max(3svh, var(--safe-top) + 8px); --gutter: 2vw }
-  .counter, .chapter:where(#summit) .note { display: none }
-  .folded-map { width: 40px }
-  .map-name { margin-inline: 5px 13px }
-}
-@media (aspect-ratio > 9/10) and (max-width: 966px) {
-  .paper { min-height: 42px; font-size: 15px; padding-inline: 13px }
-  .intro { top: 11% }
-  .chapter .note { font-size: min(3.4vw,4.5svh) }
-  .chapter h2 { font-size: min(4.4vw,7.5svh) }
-  .chapter p { font-size: clamp(14px,2.1vw,17px) }
-  .chapter:where(#summit) { top: 8.5% }
-  .chapter:where(#travel) { top: 13% }
-}
-@media (aspect-ratio > 9/10) and (max-width: 775px) {
-  .route { display: none }
-  .intro { top: 12.5% }
-  h1 { font-size: 8.5vw }
-  .intro p { font-size: 2.5vw }
-  .chapter:where(#washington, #hobbies) { top: 10.3% }
-  .chapter .profile { min-height: 34px; font-size: 14px; margin-top: .8em }
-}
-@media (aspect-ratio > 9/10) and (max-height: 620px) {
-  .skyline > div { top: 33.5%; height: 33% }
-  .paper { font-size: 14px; min-height: 37px; padding-inline: 11px; gap: 6px }
-  .intro { top: max(33px,7.5%) }
-  .intro .note { font-size: min(4.7vw, 5.8svh); margin-bottom: .16em }
-  h1 { font-size: min(8.55vw, 14.1svh) }
-  .intro p { font-size: clamp(12px,min(2.4vw,3.6svh),19px); margin-top: .5em }
-  .chapter { top: 11.5%; height: 32% }
-  .chapter:where(#washington) { top: 8.6% }
-  .chapter:where(#hobbies) { top: 7% }
-  .chapter:where(#td) { top: 13.3%; height: 21% }
-  .trail #td p { margin-top: .4em; line-height: 1.21 }
-  .trail .chapter:where(#td) .note { margin-bottom: .16em }
-  .chapter:where(#summit) { top: 6% }
-  .chapter h2 { font-size: min(4.5vw,7.5svh) }
-  .chapter p { font-size: clamp(13px,min(2.65vw,2.8svh),16px); margin-top: .64em; line-height: 1.26 }
-  .chapter .note { font-size: 4.5svh; margin-bottom: .23em }
-  .chapter .profile { font-size: 14px; min-height: 32px; margin-top: .57em }
-  .advance { --advance-gap: 3.5svh }
-}
-@media (aspect-ratio > 9/10) and (max-height: 485px) {
-  .route { display: none }
-  .chapter { top: max(39px,11%) }
-  .chapter:where(#washington, #travel) { top: 8.3% }
-  .chapter:where(#td) { top: 12.2% }
-  .chapter:where(#hobbies) { top: 7% }
-  .chapter:where(#summit) { top: 6.5% }
-  .chapter p { margin-top: .51em }
-  .chapter:where(#travel) p { max-width: min(34vw,17em) }
-  .chapter .profile { min-height: 31px; margin-top: .52em }
-  .sun { width: 13.5svh }
-}
-/* These lines can sit between the controls on a landscape phone. Allow
-   for the wider ticket and its inset on either side of a display cutout. */
-@media (min-width: 565px) and (max-height: 485px) {
-  .chapter { --header-space: calc(100vw - 2 * (max(var(--safe-left), var(--safe-right)) + 153px)) }
-  .chapter:where(#summit) h2 { font-size: min(4.5vw, 7.5svh, var(--header-space) / 7) }
-  .chapter:where(#quantum, #td) .note {
-    font-size: min(4.5svh, var(--header-space) / 10);
-    max-width: var(--header-space);
-    white-space: nowrap;
+  @media (max-width: 1023px), (max-height: 640px) {
+    .paper.map-button { --nick: 0px; --stub: 20px; --stub-tint: #fff8e766 }
+    header { top: max(3svh, var(--safe-top) + 8px); --gutter: 2vw }
+    .counter, .chapter:where(#summit) .note { display: none }
+    .chapter:where(#summit) { top: max(8.5%, var(--safe-top) + 62px, 80px * var(--extra-leading)) }
+    .folded-map { width: 40px }
+    .map-name { margin-inline: 5px 13px }
   }
-}
-@media (aspect-ratio > 9/10) and (max-height: 365px) {
-  .intro { top: 9.8% }
-  h1 { font-size: min(7.4vw,13.8svh) }
-  .chapter:where(#washington, #travel) { top: max(37px,9.8%); height: auto }
-  .chapter:where(#travel) h2 { font-size: 6.7svh }
-  .chapter p { font-size: 12px; max-width: 22em }
-  .chapter:where(#washington, #summit) p { max-width: 18em }
-  .chapter:where(#washington, #travel) p { margin-top: .35em }
-  .chapter:where(#travel) p { max-width: 17em }
+  @media (max-width: 966px) {
+    .paper { min-height: 42px; font-size: 15px; padding-inline: 13px }
+    .intro { top: 13% }
+    .chapter .note { font-size: min(3.4vw,4.5svh) }
+    .chapter h2 { font-size: min(4.4vw,7.5svh) }
+    .chapter:where(#washington, #travel) h2 { font-size: min(4.4vw - 1vw * var(--extra-leading), 7.5svh) }
+    .chapter p { font-size: clamp(14px,2.1vw,17px) }
+    .chapter:where(#travel) { top: 13% }
+  }
+  @media (max-width: 775px) {
+    .route { display: none }
+    .intro { top: 15% }
+    h1 { font-size: 8.5vw }
+    .chapter:where(#washington, #hobbies) { top: 10.3% }
+    .chapter:where(#quantum) { top: max(17.8%, var(--safe-top) + 93px) }
+    .chapter:where(#td) { top: max(16.5%, var(--safe-top) + 68px) }
+    .chapter .profile { min-height: 34px; font-size: 14px; margin-top: .8em }
+  }
+  @media (max-height: 620px) {
+    .skyline > div { top: 33.5%; height: 33% }
+    .paper { font-size: 14px; min-height: 37px; padding-inline: 11px; gap: 6px }
+    .intro { top: max(40px,10.5%) }
+    .intro .note { font-size: min(4.7vw, 5.8svh); margin-bottom: .16em }
+    h1 { font-size: min(8.55vw, 14.1svh) }
+    .chapter { top: 11.5%; height: 32% }
+    .chapter:where(#washington) { top: 8.6% }
+    .chapter:where(#hobbies, #travel) { top: 7% }
+    .chapter:where(#td) { top: 13.3%; height: 21% }
+    .trail #td p { max-width: 100%; font-size: clamp(12px,2.7svh,16px); margin-top: .4em; line-height: 1.21 }
+    .trail .chapter:where(#td) .note { margin-bottom: .16em }
+    .chapter:where(#summit) { top: 6% }
+    .chapter h2 { font-size: min(4.5vw,7.5svh) }
+    .chapter p { font-size: clamp(13px,min(2.65vw,2.8svh),16px); margin-top: .64em; line-height: 1.26 }
+    .chapter .note { font-size: 4.5svh; margin-bottom: .23em }
+    .chapter .profile { font-size: 14px; min-height: 32px; margin-top: .57em }
+    .advance { --advance-gap: 3.5svh }
+  }
+  @media (max-height: 485px) {
+    .route { display: none }
+    .chapter { top: max(39px,11%) }
+    .chapter:where(#washington) { top: 8.3% }
+    /* Keep the end of the wider second line above the red balloon. */
+    .chapter:where(#travel) { top: 5% }
+    .chapter:where(#td) { top: 12%; width: 76% }
+    .chapter:where(#hobbies) { top: 7% }
+    .chapter:where(#summit) { top: 6.5% }
+    .chapter p { margin-top: .51em }
+    .chapter .profile { min-height: 31px; margin-top: .52em }
+    .sun { width: 13.5svh }
+  }
+  /* These lines can sit between the controls on a landscape phone. Allow
+     for the wider ticket and its inset on either side of a display cutout. */
+  @media (min-width: 565px) and (max-height: 485px) {
+    .chapter { --header-space: calc(100vw - 2 * (max(var(--safe-left), var(--safe-right)) + 153px)) }
+    .chapter:where(#summit) h2 { font-size: min(4.5vw, 7.5svh, var(--header-space) / 7) }
+    .chapter:where(#quantum, #td) .note {
+      font-size: min(4.5svh, var(--header-space) / 10);
+      max-width: var(--header-space);
+      white-space: nowrap;
+    }
+  }
+  @media (565px <= width < 740px) and (max-height: 510px) {
+    .trail .chapter { top: max(54px, 15%, var(--safe-top) + 50px); height: auto }
+    .trail .chapter .note { display: none }
+    /* Keep both captions clear of the train and balloons. */
+    .trail :is(#td, #travel) { top: max(14%, var(--safe-top) + 48px) }
+    .trail #td p { margin-top: .22em }
+  }
+  @media (max-height: 365px) {
+    .intro { top: 13% }
+    h1 { font-size: min(7.4vw,13.8svh) }
+    .chapter:where(#washington) { top: max(37px,9.8%); height: auto }
+    .chapter:where(#travel) h2 { font-size: 6.7svh }
+    .chapter p { font-size: 12px; max-width: 22em }
+    .chapter:where(#washington) p { max-width: 18em }
+    .chapter:where(#summit) p { max-width: min(28em, 60vw) }
+    .chapter:where(#washington, #travel) p { margin-top: .35em }
+  }
 }
 @media (max-aspect-ratio: 9/10) {
   :root { --gutter: 4vw }
@@ -1010,13 +973,11 @@ dialog a:last-child .stamp { display: none }
   .map-name { margin-inline: 5px 8px }
   .counter { font-size: 12px }
   .profile { padding-inline: 11px }
-  .profile .line { width: 16px }
-  .intro { top: 16% }
+  .profile svg { width: 16px }
+  .intro { top: 20% }
   .intro .note { font-size: min(9vw,4.7svh); margin-bottom: .27em }
   h1 { font-size: min(13.35vw,9.35svh) }
-  .intro p { margin-top: .88em; font-size: min(5vw,2.6svh) }
-  .intro p span:not(.dot) { display: block }
-  .dot, .route { display: none }
+  .route { display: none }
   .chapter { top: 10%; width: 92%; height: 27% }
   .chapter:where(:not(:last-child)) { top: 16.3% }
   .chapter:where(#td) { top: 17%; max-height: calc(23% - var(--sky-offset) * .2) }
@@ -1025,60 +986,98 @@ dialog a:last-child .stamp { display: none }
   /* When a cutout lowers the copy, give up some title height before
      shrinking the paragraph or running into the skyline. */
   :where(.trail) .chapter h2 { font-size: min(9.3vw, 5.25svh - var(--sky-offset) * .16); line-height: 1.1 }
+  .chapter:where(#hobbies) h2 { font-size: min(9.3vw - 2.1vw * var(--extra-leading), 5.25svh - var(--sky-offset) * .16) }
+  .trail #travel { margin-top: calc(1.6svh * var(--extra-leading)) }
   .chapter:where(#travel) h2 { font-size: min(8.7vw,5.1svh) }
   .chapter p { max-width: min(86vw,25em); font-size: clamp(15px,min(4.2vw,2.18svh),23px); margin-top: .78em }
   .chapter:where(#quantum) p { max-width: min(100%,25em) }
   .chapter .profile { font-size: clamp(14px,3.85vw,18px); min-height: 42px; margin-top: .87em }
+  .night { --mx: 10.5%; --my: calc(34.2% + var(--sky-offset) * .6); --luna: min(13.7vw, 7.5svh) }
+  .night::before { background-image: url(assets/level/starlight-tall.webp) }
+  .foliage.bough {
+    width: min(21vw, 10.2svh);
+    top: max(10.25svh, 2.6svh + 56px, var(--safe-top) + 62px);
+  }
+  .foliage.ground { width: min(29vw, 14.2svh, 50vw - 90px) }
+  .foliage.ground.daisies { width: min(25vw, 14svh, 50vw - 87px); translate: 26% 18% }
+  .foliage.cypress { top: calc(31% + var(--sky-offset) * .6); width: min(22vw, 50vw - 84px) }
+  .foliage.poppies { translate: -11% 22% }
   .skyline > div { top: calc(42% + var(--sky-offset) * .42); height: clamp(18%, 41vw, 20.5%) }
   .pennant { width: min(12vw, 6svh) }
-  .foothills { width: 168%; top: 37% }
-  .starting:has(:is(#travel, #hobbies)[data-opening]) .foothills, .foothills.nearby { background-image: url(assets/web/alpenglow-phone.webp) }
+  .foothills { width: 168%; top: 37%; --painting: url(assets/web/alpenglow-phone.webp) }
   .sun { width: min(22vw, 11svh) }
   .cloud { width: min(26vw, 15svh); top: var(--sky-offset) }
   .cloud.right { width: min(31vw, 18svh); top: calc(var(--sky-offset) * .5) }
   .birds { width: min(10.7vw, 5.4svh); top: calc(var(--sky-offset) * .6) }
   .hiker { height: min(15.8svh, 34vw) }
   .paper.advance { --advance-gap: 5.5svh; --inset: 12px; --ribbon: 30px; font-size: 16px; padding-left: 14px; gap: 15.5px }
-}
-@media (min-aspect-ratio: 3/5) and (max-aspect-ratio: 9/10) {
-  .chapter:where(:not(:last-child)) { top: 15.6%; height: 25% }
-  .chapter:where(#td) { top: 16.5%; max-height: calc(20% - var(--sky-offset) * .15) }
-  .chapter h2 { font-size: min(7vw, 5.1svh - var(--sky-offset) * .16) }
-}
-@media (max-aspect-ratio: 9/10) and (max-height: 785px) {
-  .intro { top: 15% }
-  .foliage.bough { width: min(17.5vw, 9.7svh) }
-  .sun { width: 7.25svh }
-  .chapter { top: 16.8%; height: 25% }
-  .chapter:where(#summit) .note { display: none }
-  .chapter:where(#summit) { top: 12.5% }
-  .chapter p { font-size: clamp(15px,min(4.2vw,2.4svh),16px); margin-top: .62em }
-  .chapter .profile { margin-top: .6em; min-height: 36px }
-  .paper.advance { --advance-gap: 4.8svh; min-height: 39px }
+  @media (min-aspect-ratio: 3/5) {
+    .chapter:where(:not(:last-child)) { top: 15.6%; height: 25% }
+    .chapter:where(#td) { top: 16.5%; max-height: calc(20% - var(--sky-offset) * .15) }
+    .chapter h2 { font-size: min(7vw, 5.1svh - var(--sky-offset) * .16) }
+  }
+  @media (max-height: 785px) {
+    .intro { top: 18.5% }
+    .foliage.bough { width: min(17.5vw, 9.7svh) }
+    .sun { width: 7.25svh }
+    .chapter { top: 16.8%; height: 25% }
+    .chapter:where(#summit) .note { display: none }
+    .chapter:where(#summit) { top: 12.5% }
+    .chapter p { font-size: clamp(15px,min(4.2vw,2.4svh),16px); margin-top: .62em }
+    .chapter .profile { margin-top: .6em; min-height: 36px }
+    .paper.advance { --advance-gap: 4.8svh; min-height: 39px }
+  }
+  @media (min-aspect-ratio: 3/4) {
+    .chapter:where(#travel) { top: 14.6% }
+  }
+  @media (max-height: 630px) {
+    .chapter .note { font-size: min(5.55vw, 3.2svh - var(--sky-offset) * .03); margin-bottom: .2em }
+    .chapter { height: 24% }
+    .chapter h2 { font-size: min(8.7vw, 4.7svh - var(--sky-offset) * .1) }
+    .chapter:where(#hobbies) { top: calc(16.8% - var(--sky-offset) * .24) }
+    .chapter:where(#summit) { top: 14% }
+    .intro h1 { font-size: min(13vw,9svh) }
+    .chapter p { font-size: clamp(14px, (100svh - var(--sky-offset)) * .027, 15px); line-height: 1.27; margin-top: .54em }
+  }
+  @media (530px <= height <= 630px) {
+    .trail .chapter:where(#quantum, #td) .note { translate: 0 calc(var(--sky-offset) * .06) }
+    .trail #td p { font-size: clamp(13px, 2.36svh - var(--sky-offset) * .03, 15px); line-height: 1.2; margin-top: .42em }
+  }
+  @media (530px <= height <= 720px) {
+    .trail #hobbies { margin-top: calc(-3.4svh * var(--extra-leading)) }
+    .trail #hobbies h2 { font-size: min(8.7vw - 1.6vw * var(--extra-leading), 4.7svh - var(--sky-offset) * .1) }
+    .trail #hobbies p { max-width: min(100%, 25em); font-size: clamp(14px, 2.65svh - 1.5px * var(--extra-leading), 16px) }
+  }
+  /* Keep the long heading on one line where its paragraph needs three. */
+  @media (max-height: 630px), (max-width: 355px) {
+    .chapter:where(#quantum) h2 { font-size: min(7.4vw, 4.7svh - var(--sky-offset) * .1) }
+  }
 }
 @media (max-width: 400px), (max-height: 620px) {
-  .links a { gap: .24em }
+  .tools a { gap: .24em }
 }
 @media (max-width: 480px), (max-height: 620px) {
-  .links a { padding-inline: .54em }
+  .tools a { padding-inline: .54em }
+}
+@media (max-width: 1119px), (max-height: 485px) {
+  .skip span { display: none }
 }
 @media (max-width: 425px), (max-width: 785px) and (max-height: 695px) {
-  .links .line { display: none }
+  .tools svg { display: none }
 }
 @media (orientation: portrait) and (max-width: 695px) {
-  .trail .tools .line { display: block; width: 16px }
+  .trail .tools svg { display: block; width: 16px }
 }
 /* With taller lines, reserve more space for the link labels before
    showing the arrow. Stack the links only on the narrowest tickets. */
-@media (orientation: portrait) and (max-width: 564px) {
-  .starting header > .skip { flex-shrink: 0; max-width: 52% }
-  .trail .tools { container-type: inline-size; line-height: 1.25; flex-basis: 8.8lh; margin-left: 12px; flex-wrap: wrap }
-  .trail .tools a { flex: auto; min-height: 24px; justify-content: center; padding-inline: 0; font-size: clamp(12px, 11cqi, 1em) }
-  @container (width < 7.8lh) {
-    .trail .tools .line { display: none }
+@media (orientation: portrait) and (max-width: 590px) {
+  .trail .tools { container-type: inline-size; line-height: 1.25; flex-basis: 11.2lh; margin-left: 12px; flex-wrap: wrap }
+  .trail .tools a { flex: auto; min-height: 24px; justify-content: center; padding-inline: 0; font-size: clamp(12px, 8.8cqi, 1em) }
+  @container (width < 10.2lh) {
+    .trail .tools svg { display: none }
   }
-  @container (width < max(100px, 6.25lh)) {
-    .trail .tools a { flex-basis: 100% }
+  @container (width < max(125px, 7.4lh)) {
+    .trail .tools .profile { flex-basis: 100% }
     .trail .tools .about::after { display: none }
   }
   @media (max-height: 620px) {
@@ -1094,105 +1093,77 @@ dialog a:last-child .stamp { display: none }
 }
 @media (max-width: 365px) {
   .paper { padding-inline: 9px }
-  .counter { display: none }
-  .profile .line { display: none }
+  .counter, .profile svg { display: none }
   .paper.map-button { --nick: 0px; --stub: 20px; --stub-tint: #fff8e766 }
   .folded-map { width: 35px }
   .map-name { margin-inline: 5px 12px }
-  .starting header > .skip { padding-inline: 8px; font-size: clamp(12px, 4vw, 14px) }
-}
-@media (max-aspect-ratio: 9/10) and (max-height: 630px) {
-  .chapter .note { font-size: min(5.55vw, 3.2svh - var(--sky-offset) * .03); margin-bottom: .2em }
-  .chapter { height: 24% }
-  .chapter h2 { font-size: min(8.7vw, 4.7svh - var(--sky-offset) * .1) }
-  .chapter:where(#hobbies) { top: calc(16.8% - var(--sky-offset) * .24) }
-  .chapter:where(#summit) { top: 14% }
-  .intro h1 { font-size: min(13vw,9svh) }
-  .intro p { margin-top: .74em }
-  .chapter p { font-size: clamp(14px, (100svh - var(--sky-offset)) * .027, 15px); line-height: 1.27; margin-top: .54em }
-}
-@media (max-aspect-ratio: 9/10) and (530px <= height <= 630px) {
-  .trail .chapter:where(#quantum, #td) .note { translate: 0 calc(var(--sky-offset) * .06) }
-  .trail #td p { font-size: clamp(13px, 2.7svh - var(--sky-offset) * .035, 15px); line-height: 1.2; margin-top: .42em }
-}
-/* Keep the long heading on one line where its paragraph needs three. */
-@media (max-aspect-ratio: 9/10) and ((max-height: 630px) or (max-width: 355px)) {
-  .chapter:where(#quantum) h2 { font-size: min(7.4vw, 4.7svh - var(--sky-offset) * .1) }
-}
-/* In a short, nearly square view a deep cutout leaves little sky above
-   the train. Let the date share the title line when both fit. */
-@media (3/4 <= aspect-ratio <= 9/10) and (530px <= height <= 800px) {
-  .trail .chapter:where(#td) {
-    flex-flow: row wrap;
-    align-content: center;
-    column-gap: .7em;
-    max-height: calc(20% - var(--sky-offset) * .48);
-  }
-  .trail .chapter:where(#td) .note {
-    margin-inline: 0;
-    min-width: calc(100% - var(--sky-offset) * 9);
-    justify-content: center;
-    font-size: calc(3.3svh - var(--sky-offset) * .06);
-    white-space: nowrap;
-  }
-  .trail #td p { flex-basis: 100% }
 }
 /* Compact windows and high zoom. Keep the map counter and the LinkedIn
    link in the header when the full set of controls would crowd the copy. */
 @media (max-width: 564px) and (max-height: 529px) {
+  @media (max-width: 365px) {
+    .foliage.cypress { width: 14vw }
+  }
+  .night { --mx: 5.9%; --my: 31%; --luna: min(8vw, 8.5svh) }
   header { top: calc(var(--safe-top) + 8px); --gutter: 3vw }
-  .map-name, .profile .line, .intro .note, .dot { display: none }
+  .trail .journal { top: var(--safe-top); height: calc(100% - var(--safe-top)) }
+  .map-name, .profile svg, .intro .note, .weather, .pennant { display: none }
   .paper.map-button { --nick: 2px; --stub: 56px; --stub-tint: #f2cf884a }
   .folded-map { width: 32px; margin-right: 5px }
   .counter { display: grid; font-size: 12px; margin-block: 5px }
   .paper { min-height: 36px; font-size: 13px; padding-inline: 8px }
   .sun { width: min(8svh, 10vw) }
-  .weather, .pennant { display: none }
-  .intro { top: max(56px, 16%); width: 85% }
+  .trail .intro { top: max(56px, 21%); width: 85%; margin-top: calc(6.5svh * var(--extra-leading)) }
   .intro h1 { font-size: min(10.4vw,11.5svh) }
-  .intro p { font-size: clamp(12px,min(4.5vw,3.75svh),17px); margin-top: .55em }
-  .intro p span:not(.dot) { display: block }
   .journal .chapter { top: max(55px,16%); width: 80%; height: auto }
   .journal .chapter:where(#td, #hobbies) { top: max(52px,13.5%) }
   .journal .chapter .note { font-size: clamp(15px,min(5.4vw,4.25svh),21px); margin-bottom: .16em }
   .journal .chapter h2 { font-size: clamp(16px,5.55vw,6.6svh) }
   .journal .chapter p { font-size: 13px; line-height: 1.25; max-width: min(100%,23em); margin-top: .49em }
+  .trail #travel { top: max(49px,12%) }
+  .trail #travel p { margin-top: .22em }
   :where(.trail) .journal .chapter .profile { min-height: 31px; font-size: 13px; margin-top: .5em }
   .advance { --advance-gap: 3svh }
-}
-@media (max-width: 495px) and (max-height: 390px) {
-  /* Let resize move focus to the header before hiding the duplicate link. */
-  .trail #summit .profile:not(:focus) { display: none }
 }
 @media (max-width: 564px) and (max-height: 390px) {
   .journal .chapter { top: max(52px,13.75%); width: 83% }
   .journal .chapter .note { line-height: 1; margin-bottom: .13em; transform: none }
   .journal .chapter h2 { font-size: min(5.4vw,6.1svh) }
   .journal .chapter p { font-size: 12px; line-height: 1.2; margin-top: .38em }
-  .journal .chapter:where(#travel, #washington, #summit) p { max-width: min(73vw,18em) }
-}
-@media (min-width: 480px) and (max-width: 564px) and (max-height: 390px) {
-  .journal .chapter { top: max(39px,11.6%,min(52px,var(--safe-right))) }
-  @media (min-height: 320px) {
-    .trail .journal .chapter { margin-top: calc(11px * var(--extra-leading)) }
+  .journal .chapter:where(#washington, #summit) p { max-width: min(73vw,18em) }
+  @media (max-width: 495px) {
+    /* Let resize move focus to the header before hiding the duplicate link. */
+    .trail #summit .profile:not(:focus) { display: none }
+  }
+  @media (min-width: 480px) {
+    .journal .chapter { top: max(39px,11.6%,min(52px,var(--safe-right))) }
+    .trail :is(#td, #travel) { top: max(50px, min(52px,var(--safe-right))) }
+    @media (max-height: 360px) {
+      .chapter:where(#td, #travel) .note { display: none }
+    }
+    @media (min-height: 320px) {
+      .trail .journal .chapter { margin-top: calc(11px * var(--extra-leading)) }
+    }
   }
 }
 @media (max-width: 479px) and (max-height: 345px) {
-  .chapter:where(#washington, #travel) .note { display: none }
+  .chapter .note { display: none }
+  .trail .chapter { width: 91% }
+  .tools a { padding-inline: 4px }
+  .trail #washington h2 { font-size: min(5.4vw - 1vw * var(--extra-leading), 6.1svh) }
 }
 @media (max-width: 300px) {
   header { --gutter: 2vw }
   .map-name { margin-inline: 3px }
   .paper { font-size: 12px; padding-inline: 7px }
-  .links a { padding-inline: 4px }
+  .tools a { padding-inline: 4px }
   .counter { font-size: 11px }
 }
 @media (max-height: 319px) and (min-width: 420px) {
   header { top: calc(var(--safe-top) + 5px) }
   .paper { min-height: 31px; font-size: 12px; padding-inline: 9px }
   .journal .chapter:where(#washington, #hobbies, #travel) { top: 41px; height: auto }
-  .journal .chapter p { font-size: 12px; line-height: 1.16; margin-top: .32em }
-  .journal .chapter:where(#travel) p { max-width: 49vw }
+  .journal .chapter p { line-height: 1.16; margin-top: .32em }
 }
 @media (max-height: 529px), (max-width: 320px) {
   .paper.map-button:focus-visible { outline-offset: 2px; box-shadow: 0 0 0 6px var(--paper) }
@@ -1211,16 +1182,16 @@ dialog a:last-child .stamp { display: none }
     inset-inline: auto max(2vw, var(--safe-right) + 10px);
     min-height: 40px;
   }
-}
-@media (min-width: 530px) and (max-width: 620px) and (max-height: 455px) {
-  .paper.advance {
-    --inset: 6px;
-    --ribbon: 24px;
-    padding-left: 9px;
-    gap: 7px;
-    font-size: 13px;
-    min-height: 38px;
-    bottom: max(3svh, var(--safe-bottom) + 6px);
+  @media (max-width: 620px) {
+    .paper.advance {
+      --inset: 6px;
+      --ribbon: 24px;
+      padding-left: 9px;
+      gap: 7px;
+      font-size: 13px;
+      min-height: 38px;
+      bottom: max(3svh, var(--safe-bottom) + 6px);
+    }
   }
 }
 @media (max-width: 529px) and (max-height: 390px) {
@@ -1235,7 +1206,6 @@ dialog a:last-child .stamp { display: none }
   .trail .journal { --extra-leading: max(0, sign(1lh - 1.42em)) }
 }
 .trail .intro { max-width: 96% }
-.trail .intro p { width: fit-content; padding-inline: calc(.35em * var(--extra-leading)) }
 .trail :is(#quantum, #washington) h2 {
   margin-inline: calc(min(0px, 50% - 47vw) * var(--extra-leading));
 }
@@ -1250,18 +1220,33 @@ dialog a:last-child .stamp { display: none }
 @media (max-aspect-ratio: 9/10) and (min-height: 720px) {
   .trail .intro { margin-top: calc(-4svh * var(--extra-leading)) }
 }
-@media (530px <= height <= 620px) and (aspect-ratio > 9/10) {
+@media (min-width: 967px) and (min-height: 621px) and (aspect-ratio > 9/10) {
+  .trail :is(#washington, #travel) h2 { font-size: min(4.5vw - 1.05vw * var(--extra-leading), 7.85svh, 108px) }
+}
+@media (max-width: 966px) and (min-height: 641px) and (aspect-ratio > 9/10) {
+  .trail #washington { margin-top: calc(max(0px, 82px - 7.5svh) * var(--extra-leading)) }
+}
+@media (530px <= height <= 640px) and (aspect-ratio > 9/10) {
   .trail :is(#washington, #summit) { margin-top: calc(30px * var(--extra-leading)) }
+  .trail #quantum { margin-top: calc(13px * var(--extra-leading)) }
 }
 @media (max-width: 479px) and (max-height: 300px) {
-  /* Leave room for three lines above the hiker. The reading link needs
-     the full header height until the trail replaces it with the map. */
-  .trail .intro { margin-top: calc(-6px * var(--extra-leading)) }
-  .trail:not(.starting) :is(#quantum, #td) { margin-top: calc(-2px - 4px * var(--extra-leading)) }
-  .trail :is(#quantum, #td) h2 { margin-block: calc(-.14em - .25em * var(--extra-leading)) }
+  /* Leave room for the full internship paragraph at 400% zoom. */
+  .hiker { height: 15svh }
+  .trail #td p { margin-top: 0 }
 }
 @media (max-height: 319px) {
   .trail .journal .chapter p { --paper-opacity: .92 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pennant { overflow: hidden; background: none }
+  .pennant::after { content: ''; background-image: url(assets/level/flutter.webp); animation-duration: 1.62s }
+  @keyframes reel { to { transform: translateX(-100%) } }
+  dialog, dialog::backdrop { transition: opacity .2s, display .2s allow-discrete, overlay .2s allow-discrete }
+  dialog:not([open]), dialog:not([open])::backdrop { opacity: 0; pointer-events: none }
+  @starting-style {
+    dialog[open], dialog[open]::backdrop { opacity: 0 }
+  }
 }
 body:has(dialog[open]) .stage *,
 body:has(dialog[open]) .stage *::before,
@@ -1274,13 +1259,13 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
 }
 
 /* The miniature paper cutouts also illustrate the accessible reading view. */
-:is(#before-foster, .itinerary a[href="#before-foster"]) { --emblem: url(assets/texas-stamp.svg) center / contain }
-:is(#washington, .itinerary a[href="#washington"]) { --stamp: 1 }
-:is(#quantum, .itinerary a[href="#quantum"]) { --stamp: 2 }
-:is(#td, .itinerary a[href="#td"]) { --stamp: 3 }
-:is(#travel, .itinerary a[href="#travel"]) { --stamp: 4 }
-:is(#hobbies, .itinerary a[href="#hobbies"]) { --emblem: url(assets/coffee-stamp.svg) center / contain }
-:is(#summit, .itinerary a[href="#summit"]) { --stamp: 5 }
+#before-foster, #stops a[href="#before-foster"] { --emblem: url(assets/texas-stamp.svg) center / contain }
+#washington, #stops a[href="#washington"] { --stamp: 1 }
+#quantum, #stops a[href="#quantum"] { --stamp: 2 }
+#td, #stops a[href="#td"] { --stamp: 3 }
+#travel, #stops a[href="#travel"] { --stamp: 4 }
+#hobbies, #stops a[href="#hobbies"] { --emblem: url(assets/coffee-stamp.svg) center / contain }
+#summit, #stops a[href="#summit"] { --stamp: 5 }
 .stamp, :root:not(.trail) section::before {
   content: '';
   display: block;
@@ -1321,13 +1306,12 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
 }
 /* Here navigation sits directly on the page, outside the illustrated walk. */
 :root:not(.trail) .paper { padding: 0 }
-:root:not(.trail) .links { margin-left: auto; gap: clamp(1rem, 3.5vw, 2rem) }
-:root:not(.trail) .links a { gap: .33em; padding: 0; min-height: 44px; outline-offset: 4px }
-:root:not(.trail) .line { display: block; width: 1.15em }
+:root:not(.trail) .tools { margin-left: auto; gap: clamp(1rem, 3.5vw, 2rem) }
+:root:not(.trail) .tools a { gap: .33em; padding: 0; min-height: 44px; outline-offset: 4px }
+:root:not(.trail) svg { display: block; width: 1.15em }
 :root:not(.trail) :is(.profile, a:hover) {
   color: var(--rust);
-  text-decoration: underline;
-  text-decoration-thickness: .08em;
+  text-decoration: underline .08em;
   text-underline-offset: .24em;
 }
 :root:not(.trail) section {
@@ -1373,8 +1357,8 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
   max-width: 53ch;
   margin: .46em 0 0;
 }
-:root:not(.trail) .intro p { color: inherit; font-size: clamp(1rem, 4.65cqi, 1.15625rem); font-weight: 750 }
-:root:not(.trail) .intro p span:not(.dot), :root:not(.trail) .dot { display: inline }
+:root:not(.trail) :is(#travel, #hobbies) p { width: clamp(100%, 19.25em, var(--available-width)) }
+:root:not(.trail) #td p { width: clamp(100%, 26.25em, var(--available-width)) }
 :root:not(.trail) .chapter .profile {
   grid-column: 2;
   justify-self: start;
@@ -1383,7 +1367,11 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
 }
 :root:not(.trail) .chapter:last-child { padding-bottom: 0 }
 @media (width < 36rem) {
-  :root:not(.trail) body { padding-top: max(.5rem, var(--safe-top)) }
+  :root:not(.trail) body { padding-top: var(--reading-top) }
+}
+@container (31.5rem <= width < 38rem) {
+  :root:not(.trail) #td::before { grid-row: 1 / 3 }
+  :root:not(.trail) #td p { grid-column: 1 / -1; margin-top: .72em }
 }
 @container (width < 31.5rem) {
   /* Let the text use the whole line below each illustrated heading. */
@@ -1395,14 +1383,10 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
 @container (width < 21rem) {
   :root:not(.trail) .paper { font-size: clamp(.875rem, 5.2cqi, 1rem) }
   :root:not(.trail) header { column-gap: .55rem }
-  :root:not(.trail) .links { gap: .75rem }
-  :root:not(.trail) .intro p { grid-column: 2; margin-top: .35em }
-  :root:not(.trail) .intro p span:not(.dot) { display: block }
-  :root:not(.trail) .dot { display: none }
+  :root:not(.trail) .tools { gap: .75rem }
 }
 @container (width < 17rem) {
-  :root:not(.trail) .resume .line { display: none }
-  :root:not(.trail) .intro p { grid-column: 1 / -1 }
+  :root:not(.trail) .resume svg { display: none }
 }
 @container (width < 16rem) {
   :root:not(.trail) section { display: block; overflow-wrap: anywhere }
@@ -1424,13 +1408,12 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
     font: 500 11.5pt/1.38 Nunito, Arial, sans-serif;
   }
 
-  body > :not(main), main > :not(.stage, .journal), .stage > :not(.journal),
-  .journal > :not(section), dialog::backdrop, .journal .intro .note, .profile svg { display: none !important }
+  body > :not(main), main > :not(.stage), .stage > :not(.journal),
+  dialog::backdrop, .journal .intro .note, .profile svg { display: none !important }
 
   /* The walk hides chapters between stops and animates shortcuts with translate. */
   .journal section {
     display: block !important;
-    visibility: visible !important;
     opacity: 1 !important;
     transform: none !important;
     /* 'initial' keeps the minifier from folding translate into transform. */
@@ -1451,18 +1434,15 @@ body:has(dialog[open]) .stage *::after { animation-play-state: paused }
     letter-spacing: -.018em;
   }
   .journal h1 { font-size: 37pt; letter-spacing: -.035em }
-  .journal .intro p { font-size: 12pt; font-weight: 700; margin-top: 4pt }
-  .journal .dot { color: var(--ink); padding-inline: .35em }
 
   .journal .chapter {
     display: grid !important;
     grid-template-columns: 30% 1fr;
-    align-items: baseline;
-    justify-items: start;
-    padding-block: 18.5pt;
+    place-items: baseline start;
+    padding-block: 16pt;
   }
   @media (min-height: 285mm) {
-    .journal .chapter { padding-block: 22pt }
+    .journal .chapter { padding-block: 18pt }
   }
   .journal .chapter + .chapter { border-top: .6pt solid #aab7b4 }
   .journal .chapter .note {

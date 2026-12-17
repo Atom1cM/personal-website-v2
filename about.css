@@ -11,22 +11,20 @@ body {
 }
 header { gap: 8px }
 a { text-decoration-thickness: .08em; text-underline-offset: .24em }
-a:hover { color: var(--rust); text-decoration: underline }
+a:hover, .contact, .hello, :is(section, footer) div { color: var(--rust) }
+a:hover { text-decoration: underline }
 a:focus-visible { outline: 3px solid var(--rust); outline-offset: 3px; border-radius: 3px }
 .back { text-decoration: none }
-.contact { color: var(--rust) }
+.hello, h1 { text-align: center }
 .hello {
   width: fit-content;
   margin-inline: auto;
-  text-align: center;
-  color: var(--rust);
   font: 700 2.15rem/1.14 Caveat, cursive;
   transform: rotate(-3deg);
 }
 h1 {
   font-size: clamp(3.6rem, min(9.1vw, 8.8svh), 5.4rem);
   text-wrap: balance;
-  text-align: center;
   margin-block: .025em .36em;
 }
 h2 { font-size: clamp(1.5rem, 3.55cqi, 1.925rem); text-wrap: pretty }
@@ -46,7 +44,6 @@ section, footer {
 }
 section { border-bottom: 1px solid #d9c9ac }
 :is(section, footer) div {
-  color: var(--rust);
   font-size: .8125rem;
   letter-spacing: .11em;
   font-weight: 900;
@@ -57,7 +54,6 @@ section:first-of-type p { max-width: 25em; text-wrap: pretty }
 .job div { grid-row: 1 / 3 }
 .job div span {
   display: block;
-  margin-top: .5em;
   font-size: .96875rem;
   color: #526058;
   font-weight: 700;
@@ -73,11 +69,15 @@ footer p { width: fit-content; color: inherit; font: 700 1.875rem/1.16 Caveat, c
 
 @media screen {
   section p { line-height: 1.5 }
+  section:first-of-type p { width: clamp(100%, 20.25em, var(--available-width)) }
+  .job p:last-child { width: clamp(100%, 25.5em, var(--available-width)) }
+  .job + .job p:last-child { width: clamp(100%, 31.5em, var(--available-width)) }
+  footer p { grid-column: 1 / -1; width: clamp(100%, 25em, var(--available-width)) }
+  .job div { align-items: baseline }
 }
 @container (min-width: 44rem) {
   /* Align each city and date with the employer and role across the page. */
-  .job div { display: grid; grid-template-rows: subgrid; align-self: stretch; align-items: baseline }
-  .job div span { margin-top: 0 }
+  .job div { display: grid; grid-template-rows: subgrid; align-self: stretch }
 }
 @container (min-width: 28rem) {
   /* Share the greeting line, leaving the name its full measure. */
@@ -104,8 +104,8 @@ footer p { width: fit-content; color: inherit; font: 700 1.875rem/1.16 Caveat, c
   :is(section, footer) div { font-size: .75rem; margin-bottom: .46em }
   h2 { font-size: clamp(1.2rem, 7.45cqi, 1.8125rem) }
   section p { margin-top: .4em; font-size: clamp(1rem, 4.9cqi, 1.15625rem) }
-  .job div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .12em 1.25rem }
-  .job div span { margin: 0; font-size: .875rem }
+  .job div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .12em 1.25rem }
+  .job div span { font-size: .875rem }
   .job .role { font-size: clamp(1rem, 4.5cqi, 1.09rem); margin-top: .26em }
   .job .role + p { margin-top: .5em }
   footer p { font-size: clamp(1.375rem, 5.65vw, 1.8rem) }
@@ -118,6 +118,7 @@ footer p { width: fit-content; color: inherit; font: 700 1.875rem/1.16 Caveat, c
   h1 { margin-block: .08em .3em }
   picture { padding: 3px }
   section:first-of-type p { text-wrap: balance }
+  .job p:last-child, footer p { text-wrap: pretty }
 }
 @container (width < 17rem) {
   .job div { flex-direction: column }
@@ -128,19 +129,22 @@ footer p { width: fit-content; color: inherit; font: 700 1.875rem/1.16 Caveat, c
 }
 @media print {
   @page { margin: 14mm 19mm }
-  :root { --gap: 17pt; background: white; color: #173c36 }
-  body { padding: 0 }
+  :root { --gap: 14pt; background: white; color: #173c36 }
+  @media (min-height: 285mm) {
+    :root { --gap: 16pt }
+  }
+  body, picture { padding: 0 }
   a:focus-visible { outline: none }
   .back, .hello, .contact svg { display: none }
   h1 { font-size: 39pt; margin-block: 2pt 16pt }
-  picture { padding: 0; box-shadow: none }
+  picture { box-shadow: none }
   section, footer { grid-template-columns: 28% 1fr; row-gap: 3.75pt }
   h2 { font-size: 16.5pt }
   :is(section, footer) div { font-size: 8.5pt }
-  .job div span { font-size: 9.75pt }
+  .job div span { margin-top: .5em; font-size: 9.75pt }
   .job .role { font-size: 11pt }
   main p { font-size: 11.5pt }
-  footer p { font-size: 18pt; transform: none }
+  footer p { font-size: 16pt; transform: none }
   header { display: block; position: fixed; bottom: 0; border-top: 1pt solid; width: 100% }
   .contact { min-height: 44px; gap: .33em; font-size: 11pt; font-weight: 850; color: inherit; text-decoration: none }
 }

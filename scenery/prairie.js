@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
-import { TAU, lerp } from '../route.js'
-import { between as mix, circle, shift, staticModels, sun as sunlight } from './craft.js'
+import { lerp } from '../route.js'
+import { between as mix, circle, facet, shift, sides, staticModels, strip, sun as sunlight, TAU } from './craft.js'
 
 const { sin, cos } = Math
 
@@ -73,7 +73,7 @@ function bluebonnet(g, x, z, h, lean) {
         r * (d * sin(a) + u * cos(a)))
       const top = p(0, 1.37, .59), chin = p(0, .08, 1.02)
       const ridge = p(0, .72, .96)
-      for (const side of [-1, 1]) {
+      for (const side of sides) {
         const wing = p(.66 * side, .54, .65)
         const tone = side < 0 ? .78 : 1.09
         g.face(i < 4 ? 0x343fba : 0x728cf6, [base, chin, wing], tone * .61, tone)
@@ -83,6 +83,11 @@ function bluebonnet(g, x, z, h, lean) {
       if (sin(a) > -.3) g.face(0xfff5df, [p(-.24, .79, .889), p(.24, .79, .889), p(0, 1.23, .701)])
     }
   }
+}
+
+function undergrowth(g, tufts, flowers) {
+  for (const tuft of tufts) grass(g, ...tuft)
+  for (const flower of flowers) bluebonnet(g, ...flower)
 }
 
 // Coordinates on the cloth are measured in flag heights. The union is
@@ -102,16 +107,16 @@ function texasFlag(g) {
     [1.5, .15, -.071, .064, 1.06]
   ]
   let x = .034, z = .013
-  const sections = folds.map(([u, angle, rise, twist, light], i) => {
+  const sections = folds.map(([u, angle, rise, twist], i) => {
     if (i) {
       const run = Math.sqrt((u - folds[i - 1][0]) ** 2 - (rise - folds[i - 1][2]) ** 2)
       x += height * run * cos(angle)
       z += height * run * sin(angle)
     }
-    return { x, z, rise, twist, light }
+    return [x, z, rise, twist]
   })
   function cloth(i, v, side) {
-    const { x, z, rise, twist } = sections[i]
+    const [x, z, rise, twist] = sections[i]
     const curl = (v - .5) * twist
     const pleat = i < 4 ? 0 : sin((i - 4) * .66) * sin(v * TAU) * .023
     return [x + height * .42 * curl, .491 + height * (v + rise + .32 * pleat),
@@ -120,13 +125,13 @@ function texasFlag(g) {
   const navy = 0x123b82, white = 0xfffdf4, red = 0xd91a32
   const levels = [0, .016, .17, .5, .83, .984, 1]
   for (let i = 1; i < folds.length; i++) {
-    const low = sections[i - 1].light, high = sections[i].light
+    const low = folds[i - 1][4], high = folds[i][4]
     for (let j = 1; j < levels.length; j++) {
       const a = levels[j - 1], b = levels[j]
       const ink = i <= 4 ? navy : b <= .5 ? red : white
       const hem = i === folds.length - 1 || a === 0 || b === 1
       const glow = hem ? 1.21 : [.91, 1, .96, 1.08][j - 2]
-      for (const s of [-1, 1]) {
+      for (const s of sides) {
         g.face(ink, [cloth(i - 1, a, s), cloth(i - 1, b, s), cloth(i, b, s), cloth(i, a, s)],
           low * glow, high * glow)
       }
@@ -143,7 +148,7 @@ function texasFlag(g) {
   }
   // Bisect the Lone Star at the crest of the blue fold. Its circumscribed
   // circle spans three quarters of the hoist stripe on the unfolded cloth.
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     function star(i, lift) {
       const radius = .1875 * (i % 2 ? .381966 : 1)
       const u = radius * sin(i * TAU / 10), v = .5 + radius * cos(i * TAU / 10)
@@ -198,10 +203,7 @@ function timber(g, at, vertical, ink, phase, knot) {
   const shades = vertical ? [.92, .61, .44, .36, .55, .84, 1.05, 1.42]
     : [.94, 1.48, 1.72, 1.21, .6, .42, .32, .61]
   const a = cut.map(([v, w]) => at(0, v, w)), b = cut.map(([v, w]) => at(1, v, w))
-  for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8, k = shades[i]
-    g.face(ink, [a[i], b[i], b[j], a[j]], k * .66, k * 1.14)
-  }
+  g.band(ink, a, b, .66, 1.14, shades, strip)
   g.face(0x8b5333, a, .67, .95)
   g.face(vertical ? 0xeeb776 : 0xa3663c, b, .92, 1.13)
   for (let i = 0; i < 3; i++) {
@@ -234,7 +236,7 @@ function fence(g) {
       lerp(-.054, y + .009 * v * sin(4 * x) - .007 * w, u), z(x) + w * .044]
     timber(g, post, true, x < 0 ? 0xae693e : 0xa05c36, 17 * x, 0)
   }
-  for (const side of [-1, 1]) for (const upper of [false, true]) {
+  for (const side of sides) for (const upper of [false, true]) {
     const y = upper ? .303 : .148, h = upper ? .038 : .033
     const rise = side < 0 ? (upper ? .024 : .017) : (upper ? -.014 : -.021)
     const rail = (u, v, w) => {
@@ -267,29 +269,24 @@ function fence(g) {
 
 function lonestar(g) {
   fence(g)
-  limestone(g, -.683, .028, .087, .068, .063)
-  limestone(g, -.521, .07, .061, .043, .046)
-  limestone(g, .043, .106, .093, .072, .069)
-  limestone(g, -.061, .124, .05, .035, .047)
-  limestone(g, .573, .055, .088, .09, .084)
-  limestone(g, .689, .082, .082, .056, .056)
-  for (const tuft of [
+  for (const rock of [
+    [-.683, .028, .087, .068, .063], [-.521, .07, .061, .043, .046], [.043, .106, .093, .072, .069],
+    [-.061, .124, .05, .035, .047], [.573, .055, .088, .09, .084], [.689, .082, .082, .056, .056]
+  ]) limestone(g, ...rock)
+  undergrowth(g, [
     [-.699, -.062, .125, -.061], [-.639, .087, .117], [-.472, .092, .106, .061], [-.105, .061, .141, -.082],
     [.105, .088, .092], [-.002, .169, .062], [.49, .048, .088], [.628, .135, .086], [.687, -.016, .12, .058]
-  ]) grass(g, ...tuft)
-  bluebonnet(g, -.589, .102, .213, -.043)
-  bluebonnet(g, -.533, .114, .252, .006)
-  bluebonnet(g, -.448, .137, .179, .052)
-  bluebonnet(g, .153, .112, .146, .043)
-  bluebonnet(g, .505, .136, .189, -.035)
-  bluebonnet(g, .569, .161, .146, .023)
+  ], [
+    [-.589, .102, .213, -.043], [-.533, .114, .252, .006], [-.448, .137, .179, .052],
+    [.153, .112, .146, .043], [.505, .136, .189, -.035], [.569, .161, .146, .023]
+  ])
 }
 
 const bark = [0x62322b, 0x894633, 0x6d392d, 0x925632, 0x794235, 0x562c2a]
 
 // Transport the cross section along a crooked limb, following its bends
 // in three dimensions. Alternate ridges of bark twist out of the furrows.
-function limb(g, path, sides = 5) {
+function limb(g, path, count = 5) {
   const along = new Vector3(), across = new Vector3(), front = new Vector3()
   const radial = new Vector3()
   let last
@@ -301,18 +298,18 @@ function limb(g, path, sides = 5) {
     front.crossVectors(across, along)
     const spin = .23 * sin(.99 * j) + j * .043
     const normal = a => radial.copy(across).multiplyScalar(cos(a + spin)).addScaledVector(front, sin(a + spin))
-    const ring = circle(sides, (a, i) => {
+    const ring = circle(count, (a, i) => {
       const r = p[3] * (i % 2 ? 1.09 : .93) * (1 + .058 * cos(i * 8.3 + j))
       const n = normal(a)
       return shift(p, r * n.x, r * n.y, r * n.z)
     })
-    if (last) for (let i = 0; i < sides; i++) {
-      const k = (i + 1) % sides
-      const n = normal((i + .5) * TAU / sides)
+    if (last) for (let i = 0; i < count; i++) {
+      const k = (i + 1) % count
+      const n = normal((i + .5) * TAU / count)
       const light = .89 + .56 * n.dot(sunlight)
-      const ink = sides < 7 ? 0x673629 : bark[i % bark.length]
-      g.face(ink, [last[i], last[k], ring[k], ring[i]], .82 * light, light)
-      if (sides < 7 || (i + j) % 4 === 0) continue
+      const ink = count < 7 ? 0x673629 : bark[i % bark.length]
+      g.face(ink, facet(last, ring, i, k), .82 * light, light)
+      if (count < 7 || (i + j) % 4 === 0) continue
       // The raised lip splits into light and dark strips of broken length.
       const start = mix(last[i], last[k], .08), end = mix(ring[i], ring[k], .11)
       const t = .48 + .21 * sin(i * 3 + j * 5)
@@ -320,14 +317,14 @@ function limb(g, path, sides = 5) {
       const r = p[3] * .087
       const tip = shift(edge, r * n.x, r * n.y, r * n.z)
       g.face(i % 3 ? 0x46252a : 0xb56a39, [start, end, tip], .67 * light, light)
-      if (i % 2 && sides >= 9) {
+      if (i % 2 && count >= 9) {
         const glint = mix(mix(last[i], last[k], .67), mix(ring[i], ring[k], .63), .52)
         g.face(light > .96 ? 0xe6a457 : 0x8d4c32, [tip, glint, end], .95 * light, .51 * light)
       }
     }
-    if (j === path.length - 1) g.face(0x673829, ring)
     last = ring
   }
+  g.face(0x673829, last)
 }
 
 function oakBoughs(g) {
@@ -409,34 +406,32 @@ function foliage(g, ink, x, y, z, w, h, d, lift) {
   const point = (a, r, v) => [x + w * cos(a) * r,
     y + h * v + lift * r * cos(a), z + d * sin(a) * r]
   const crest = point(phase + 1, .17, 1.02), heel = point(phase, .13, -.94)
-  const ring = []
+  const ring = circle(count, (angle, i) => {
+    const a = angle + .11 * sin(phase + 5 * i) + phase
+    const swell = sin(phase * 1.7 + i * 4.3), cut = i % 2
+    return [a,
+      point(a + .13, .73 + .093 * swell, .72 + .17 * sin(3 * a) - cut * .166),
+      point(a, 1.03 + .06 * swell - .164 * cut, .21 * swell - .136 * cut),
+      point(a - .094, .8 + .11 * sin(5 * a) - .123 * cut, -.62 + .23 * swell + .09 * cut)]
+  })
   for (let i = 0; i < count; i++) {
-    const a = TAU * i / count + .11 * sin(phase + 5 * i) + phase
-    const swell = sin(phase * 1.7 + i * 4.3), cut = i % 2 ? 1 : 0
-    ring.push({
-      a,
-      shoulder: point(a + .13, .73 + .093 * swell, .72 + .17 * sin(3 * a) - cut * .166),
-      edge: point(a, 1.03 + .06 * swell - .164 * cut, .21 * swell - .136 * cut),
-      rim: point(a - .094, .8 + .11 * sin(5 * a) - .123 * cut, -.62 + .23 * swell + .09 * cut)
-    })
-  }
-  for (let i = 0; i < count; i++) {
-    const { a, shoulder, edge, rim } = ring[i], next = ring[(i + 1) % count]
+    const [a, shoulder, edge, rim] = ring[i]
+    const [, nextShoulder, nextEdge, nextRim] = ring[(i + 1) % count]
     const light = .97 - .27 * cos(a + .22) + .093 * sin(phase + 4 * i)
-    g.face(ink[0], [rim, next.rim, heel], light, .66)
-    g.face(ink[1], [rim, next.rim, next.edge, edge], light * .76, light * 1.23)
-    g.face(ink[2], [edge, next.edge, next.shoulder, shoulder], light * .74, light * 1.34)
-    g.face(ink[3], [shoulder, next.shoulder, crest], .38 + .66 * light, 1.16)
+    g.face(ink[0], [rim, nextRim, heel], light, .66)
+    g.face(ink[1], [rim, nextRim, nextEdge, edge], light * .76, light * 1.23)
+    g.face(ink[2], [edge, nextEdge, nextShoulder, shoulder], light * .74, light * 1.34)
+    g.face(ink[3], [shoulder, nextShoulder, crest], .38 + .66 * light, 1.16)
+    const c = cos(a), s = sin(a)
+    const spray = (base, size, u, v, r) => shift(base, size * w * (r * c - u * s),
+      size * h * v, size * d * (r * s + u * c))
     if (i % 2) {
       // Dapple the sunward faces with shorter, lighter slips of paper.
-      if (sin(a) - .42 * cos(a) > .03) {
+      if (s - .42 * c > .03) {
         const turn = sin(phase + 3.57 * i), skew = cos(a * 4 + phase)
         const center = mix(edge, shoulder, .39 + .26 * skew)
-        const at = (u, v, r) => {
-          const spread = u * (turn < 0 ? -1 : 1) * (.87 + .31 * skew)
-          return shift(center, w * (r * cos(a) - spread * sin(a)),
-            h * (v + u * turn * .87), d * (r * sin(a) + spread * cos(a)))
-        }
+        const at = (u, v, r) => spray(center, 1, u * (turn < 0 ? -1 : 1) * (.87 + .31 * skew),
+          v + u * turn * .87, r)
         const color = ink[light > 1.14 && turn > -.63 ? 4 : 3]
         const tip = at(.31, .241, .12)
         g.face(color, [center, at(.17, .01, .17), tip], light * .73, light * 1.07)
@@ -451,10 +446,9 @@ function foliage(g, ink, x, y, z, w, h, d, lift) {
     const high = sin(i * 2 + phase) > .34
     const base = high ? shoulder : mix(edge, rim, .14)
     const size = .81 + .23 * sin(phase * 9 + i * 4)
-    const leaf = (u, v, t) => shift(base, size * w * (t * cos(a) - u * sin(a)),
-      size * h * v, size * d * (t * sin(a) + u * cos(a)))
-    for (const side of [-1, 1]) {
-      const lean = .288 * side + .124 * cos(a)
+    const leaf = (u, v, t) => spray(base, size, u, v, t)
+    for (const side of sides) {
+      const lean = .288 * side + .124 * c
       const rise = .219 + side * .24 * sin(3 * a)
       const tip = leaf(lean, rise, .127)
       const mid = leaf(lean * .68, rise * .21 - .077, .162)
@@ -492,13 +486,12 @@ function liveoak(g) {
     [deep, .572, .447, .164, .139, .094, .145, -.034], [myrtle, .473, .497, .275, .114, .089, .117, .017],
     [deep, .64, .435, .123, .085, .069, .091, .02]
   ]) foliage(g, ...patch)
-  for (const tuft of [
+  undergrowth(g, [
     [-.201, -.029, .086, -.049], [-.154, .072, .086], [-.089, .15, .056], [.104, .163, .052], [.154, -.055, .094],
     [.205, .052, .083, .047]
-  ]) grass(g, ...tuft)
-  bluebonnet(g, -.21, .064, .111, -.027)
-  bluebonnet(g, -.175, .109, .132, .006)
-  bluebonnet(g, .154, .098, .093, .028)
+  ], [
+    [-.21, .064, .111, -.027], [-.175, .109, .132, .006], [.154, .098, .093, .028]
+  ])
 }
 
 export const create = staticModels({ liveoak, lonestar })

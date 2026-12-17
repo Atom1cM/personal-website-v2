@@ -3,7 +3,7 @@ import { createHiker } from './hiker.js'
 import { createSky } from './sky.js'
 import { trailPosition } from './route.js'
 
-export function createScene(graphics, terrain, openingPose, schedule, reduced) {
+export function createScene(graphics, terrain, schedule, reduced) {
   let width, height
   let resting, animationFrame
   let opening = true, pending
@@ -11,7 +11,7 @@ export function createScene(graphics, terrain, openingPose, schedule, reduced) {
   const portrait = matchMedia('(max-aspect-ratio: 9/10)')
   const world = createWorld(graphics, repaint, terrain, reduced, animate)
   const sky = createSky(repaint)
-  const character = createHiker(openingPose, repaint, reduced)
+  const character = createHiker(repaint, reduced)
 
   // A new model, portrait or restored context takes priority over a
   // stationary animation. All use the trail's single frame scheduler.
@@ -29,6 +29,7 @@ export function createScene(graphics, terrain, openingPose, schedule, reduced) {
     world.prepare(point)
     sky.prepare(point)
     character.prepare(destination, from)
+    return point
   }
 
   function resize(w, h) {
@@ -42,7 +43,6 @@ export function createScene(graphics, terrain, openingPose, schedule, reduced) {
   function render(position, previous = position, elapsed = 0, now) {
     const still = animationFrame && position === resting && !reduced.matches
     animationFrame = false
-    const point = trailPosition(position)
     // A cold driver may accept several frames before displaying the first.
     // Keep the opening pose while the GPU finishes it. Never block input,
     // a change of scene or the arrival of another piece of artwork.
@@ -59,25 +59,21 @@ export function createScene(graphics, terrain, openingPose, schedule, reduced) {
         pending = undefined
       } else if (still) return animate()
     }
-    if (still) return world.animate(point, now)
+    if (still) return world.animate(trailPosition(position), now)
     // Restore full resolution before reusing the camera, including when
     // a finger holds the trail still between stops.
     resting = previous === position && !reduced.matches ? position : undefined
-    prepare(position, previous)
+    const point = prepare(position, previous)
     const actor = character.step(position, previous)
     const camera = world.move(point, !reduced.matches && previous !== position ? elapsed : 0, actor, now)
     sky.paint(point, width, height, portrait.matches, camera)
     character.place(camera, width, height)
-    if (opening) {
-      opening = false
-      if (animationFrame) {
-        const fence = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)
-        if (fence) {
-          pending = { fence, position, until: now + 1000, steady: 0 }
-          // A restored context cannot query or delete the old sync object.
-          context.canvas.addEventListener('webglcontextlost', () => { pending = undefined }, { once: true })
-        }
-      }
+    const fence = opening && animationFrame && context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    opening = false
+    if (fence) {
+      pending = { fence, position, until: now + 1000, steady: 0 }
+      // A restored context cannot query or delete the old sync object.
+      context.canvas.addEventListener('webglcontextlost', () => { pending = undefined }, { once: true })
     }
     if (pending) world.pause()
   }

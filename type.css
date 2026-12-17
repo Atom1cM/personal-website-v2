@@ -17,7 +17,7 @@
 }
 * { box-sizing: border-box }
 body, h1, h2, p { margin: 0 }
-h1, h2 { font: 400 1em/1.06 Caprasimo, Georgia, serif; letter-spacing: -.024em }
+h1, h2 { font: 1em/1.06 Caprasimo, Georgia, serif; letter-spacing: -.024em }
 h2 { line-height: 1.13 }
 p { text-wrap: balance }
 a { color: inherit }
@@ -30,10 +30,15 @@ a { color: inherit }
   font: 600 100%/1.46 Nunito, Arial, sans-serif;
 }
 header { display: flex; justify-content: space-between }
-:where(:root:not(.trail)) header { align-items: center; flex-wrap: wrap }
+:root:not(.trail) header { align-items: center; flex-wrap: wrap }
 svg { width: 1.15em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
 @media screen {
-  :root:not(.trail) body { container-type: inline-size; margin: auto }
+  :root:not(.trail) body {
+    container-type: inline-size;
+    margin: auto;
+    /* Longer paragraphs can use part of the right margin without moving the left edge. */
+    --available-width: calc(100% + clamp(0px, var(--margin) - env(safe-area-inset-right) - .75rem, 1rem));
+  }
   .paper, .back, .contact { display: inline-flex; align-items: center; justify-content: center }
   :root:not(.trail) .paper, .back, .contact {
     min-height: 44px;

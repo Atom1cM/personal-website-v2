@@ -1,6 +1,6 @@
-import { animated, circle, craft, group, revolve } from './craft.js'
+import { animated, board, circle, craft, facet, group, revolve, sides, strip, TAU } from './craft.js'
 
-const tau = Math.PI * 2
+const { cos, sin } = Math
 const clay = 0xd84f2e, persimmon = 0xf27841, oxblood = 0x852e25
 const petrol = 0x124945, teal = 0x267b75, turquoise = 0x66b6a1
 const gold = 0xf0ac53, ivory = 0xffedcb, milk = 0xfff9e6
@@ -10,8 +10,8 @@ const gold = 0xf0ac53, ivory = 0xffedcb, milk = 0xfff9e6
 const top = .68
 function sideTable(g) {
   const walnut = 0x803d25, cedar = 0xc96f36, honey = 0xf4aa52
-  for (const side of [-1, 1]) {
-    for (const s of [-1, 1]) {
+  for (const side of sides) {
+    for (const s of sides) {
       const z = side * (s > 0 ? .286 : .225)
       const point = y => [s * (.315 - .945 * y), y, z]
       const foot = -.042 - .082 * z + s * .017
@@ -32,8 +32,7 @@ function sideTable(g) {
   for (const [i, ink] of timbers.entries()) {
     const z = (i - 1.5) * .176
     g.box(ink, -.452, .452, .619, top - .014, z - .084, z + .084)
-    const ring = (y, r) => [[-.452 + r, y, z - .084 + r], [.452 - r, y, z - .084 + r],
-      [.452 - r, y, z + .084 - r], [-.452 + r, y, z + .084 - r]]
+    const ring = (y, r) => board(-.452 + r, .452 - r, y, y, z - .084 + r, z + .084 - r)
     const base = ring(top - .014, 0), edge = ring(top, .013)
     g.band([honey, cedar, honey, honey], base, edge, .86, 1.21)
     g.face(ink, edge, 1.13, 1.38)
@@ -57,15 +56,26 @@ function cup(x, y, z) {
   return seat(x, y + flare * (.075 - rimSlope * z), z)
 }
 
+function turned(angle) {
+  const c = cos(angle), s = sin(angle)
+  return (x, y, z) => cup(x * c + z * s, y, z * c - x * s)
+}
+
+function normal(path, i) {
+  const a = path[i - 1] ?? path[i], b = path[i + 1] ?? path[i]
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
+  return [-sin(angle), cos(angle)]
+}
+
 // Profiles run over the outside, across the lip and back into the well.
 // Use stronger glancing reflections on the glaze than on the cut clay.
-function wheel(g, profile, sides = 24, at = cup) {
-  const facets = circle(sides, mid => {
-    const key = -.32 * Math.cos(mid) + .14 * Math.sin(mid)
-    const glint = Math.max(0, Math.cos(mid - 2.28)) ** 64
+function wheel(g, profile, count = 24, at = cup) {
+  const facets = circle(count, mid => {
+    const key = -.32 * cos(mid) + .14 * sin(mid)
+    const glint = Math.max(0, cos(mid - 2.28)) ** 64
     return key - .14 + .34 * glint
   }, .5)
-  revolve(profile, sides, at, (base, rim, [, , ink, low, high, gloss = 1]) => {
+  revolve(profile, count, at, (base, rim, [, , ink, low, high, gloss = 1]) => {
     g.band(ink, base, rim, low, high, facets.map(light => 1 + gloss * light))
   })
 }
@@ -102,10 +112,8 @@ function bowl(g) {
 
 // Every raised stroke joins a pair of outer edges to a bright spine.
 function stroke(g, ink, rows, low, high) {
-  for (let i = 1; i < rows.length; i++) {
-    const a = rows[i - 1], b = rows[i]
-    g.face(ink, [a[0], b[0], b[1], a[1]], low, high)
-    g.face(ink, [a[2], b[2], b[1], a[1]], low, high)
+  for (let i = 1; i < rows.length; i++) for (const edge of [0, 2]) {
+    g.face(ink, strip(rows[i - 1], rows[i], edge, 1), low, high)
   }
 }
 
@@ -115,7 +123,7 @@ function glaze(g) {
     const i = shoulder.findIndex(row => row[0] >= y)
     const [lo, inner] = shoulder[i - 1], [hi, outer] = shoulder[i]
     const r = inner + (outer - inner) * (y - lo) / (hi - lo) + lift
-    return cup(r * Math.sin(a), y, r * Math.cos(a))
+    return cup(r * sin(a), y, r * cos(a))
   }
   const brush = (ink, path) => stroke(g, ink, path.map(([a, y, w]) =>
     [at(a - w, y), at(a, y, .006), at(a + w, y)]), .8, 1.1)
@@ -153,48 +161,38 @@ function handle(g) {
     [.511, .431, .053, .066], [.46, .44, .072, .078], [.405, .459, .068, .086]
   ]
   // Turn the loop slightly to keep the opening visible from the trail.
-  const sides = 7, turn = .22
-  const c = Math.cos(turn), s = Math.sin(turn)
+  const count = 7, at = turned(.22)
   let last
-  for (let i = 0; i < path.length; i++) {
-    const [x, y, radius, depth] = path[i]
-    const a = path[i - 1] ?? path[i], b = path[i + 1] ?? path[i]
-    const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
-    const nx = -Math.sin(angle), ny = Math.cos(angle)
-    const row = circle(sides, t => {
-      const r = radius * Math.cos(t)
-      const u = x + nx * r, v = depth * Math.sin(t)
-      return cup(u * c + v * s, y + ny * r, v * c - u * s)
+  for (const [i, [x, y, radius, depth]] of path.entries()) {
+    const [nx, ny] = normal(path, i)
+    const row = circle(count, t => {
+      const r = radius * cos(t)
+      return at(x + nx * r, y + ny * r, depth * sin(t))
     })
-    if (last) for (let k = 0; k < sides; k++) {
-      const j = (k + 1) % sides, t = tau * (k + .5) / sides
-      const key = (-.48 * nx + .8 * ny) * Math.cos(t) + .33 * Math.sin(t)
+    if (last) for (let k = 0; k < count; k++) {
+      const t = TAU * (k + .5) / count
+      const key = (-.48 * nx + .8 * ny) * cos(t) + .33 * sin(t)
       const ink = key > .83 ? 0xffde99 : key > .44 ? persimmon : clay
-      const shade = .8 + .63 * key + .1 * Math.cos(t)
-      g.face(ink, [last[k], last[j], row[j], row[k]], shade, shade * .96)
+      const shade = .8 + .63 * key + .1 * cos(t)
+      g.face(ink, facet(last, row, k), shade, shade * .96)
     }
     last = row
   }
 }
 
 // Turn the pour a few degrees across the lip to face the incoming trail.
-const pourAngle = .135
-function foam(x, z, rise) {
-  const c = Math.cos(pourAngle), s = Math.sin(pourAngle)
-  return cup(x * c + z * s, coffee + rise, z * c - x * s)
-}
+const surface = turned(.135)
+const foam = (x, z, rise) => surface(x, coffee + rise, z)
 
 // Trace a raised, domed stream of microfoam. The two edges follow the
 // direction of the pour, so a stroke can double back round the heart.
-function pour(g, path, ink = milk, rise = .006) {
+function pour(g, path, rise = .006) {
   const rows = path.map(([x, z, width], i) => {
-    const a = path[i - 1] ?? path[i], b = path[i + 1] ?? path[i]
-    const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
-    const dx = -Math.sin(angle) * width, dz = Math.cos(angle) * width
-    return [foam(x - dx, z - dz, -.0005),
-      foam(x, z, Math.min(rise, width)), foam(x + dx, z + dz, -.0005)]
+    const [nx, nz] = normal(path, i)
+    const edge = w => foam(x + nx * w, z + nz * w, -.0005)
+    return [edge(-width), foam(x, z, Math.min(rise, width)), edge(width)]
   })
-  stroke(g, ink, rows, .86, 1.06)
+  stroke(g, milk, rows, .86, 1.06)
 }
 
 function rosetta(g) {
@@ -205,23 +203,17 @@ function rosetta(g) {
     [coffee, .399, 0xa24c24, 1.13, .87, .3], [coffee, 0, 0x924223, 1, 1.29, .26]
   ])
 
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const petal = path => pour(g, path.map(([x, z, w]) => [side * x, z, w]))
-    petal([
-      [.234, -.236, .001], [.247, -.208, .014], [.256, -.166, .027],
+    petal([[.234, -.236, .001], [.247, -.208, .014], [.256, -.166, .027],
       [.251, -.11, .037], [.226, -.05, .048], [.187, .007, .049],
-      [.13, .062, .041], [.065, .115, .027], [.008, .165, .004]
-    ])
-    petal([
-      [.329, -.195, .001], [.346, -.142, .015], [.349, -.076, .027],
+      [.13, .062, .041], [.065, .115, .027], [.008, .165, .004]])
+    petal([[.329, -.195, .001], [.346, -.142, .015], [.349, -.076, .027],
       [.334, -.002, .038], [.292, .071, .049], [.232, .134, .05],
-      [.155, .18, .038], [.075, .221, .022], [.008, .276, .003]
-    ])
-    petal([
-      [.394, -.028, .001], [.385, .056, .009], [.35, .132, .016],
+      [.155, .18, .038], [.075, .221, .022], [.008, .276, .003]])
+    petal([[.394, -.028, .001], [.385, .056, .009], [.35, .132, .016],
       [.301, .194, .021], [.235, .249, .018], [.159, .283, .012],
-      [.085, .31, .001]
-    ])
+      [.085, .31, .001]])
     // A rounded lobe on each side meets in a sharp notch at the top.
     const heart = [
       [0, -.227, .093], [.029, -.302, .062], [.073, -.342, .017],
@@ -235,52 +227,43 @@ function rosetta(g) {
     stroke(g, milk, lobe, .89, 1.12)
   }
   pour(g, [[0, .009, .009], [0, .103, .018], [.001, .194, .016],
-    [0, .3, .012], [.003, .393, .001]], milk, .009)
+    [0, .3, .012], [.003, .393, .001]], .009)
 }
 
 // Translucent, pinched curls of steam. Only these two small meshes move.
-function steam(height, width) {
+function steam(height, width, u, v) {
   const g = craft()
   let last
   const steps = 16
   for (let i = 0; i <= steps; i++) {
-    const t = i / steps, phase = tau * t
-    const x = (.45 - Math.sin(phase + .48)) * width
-    const z = .021 * Math.cos(phase + .1)
-    const r = .044 * Math.sin(Math.PI * t) ** .76
-    const row = circle(5, a => [x + r * Math.cos(a), height * t, z + .63 * r * Math.sin(a)])
+    const t = i / steps, phase = TAU * t
+    const x = (.45 - sin(phase + .48)) * width
+    const z = .021 * cos(phase + .1)
+    const r = .044 * sin(Math.PI * t) ** .76
+    const row = circle(5, a => [x + r * cos(a), height * t, z + .63 * r * sin(a)])
     if (last) for (let k = 0; k < 5; k++) {
-      const j = (k + 1) % 5
-      const face = [last[k], last[j], row[j], row[k]]
+      const face = facet(last, row, k)
       if (i === 1) face.shift()
       if (i === steps) face.pop()
-      g.face(milk, face, .98 - .11 * Math.cos(tau * k / 5))
+      g.face(milk, face, .98 - .11 * cos(TAU * k / 5))
     }
     last = row
   }
   const part = g.mesh(false)
   part.style.opacity = .57
+  part.position.fromArray(cup(u, .853, v))
+  part.scale.setScalar(unit)
   return part
 }
 
-export function create(name) {
-  if (name !== 'latte') return
+export function create() {
   const g = craft()
-  sideTable(g)
-  saucer(g)
-  bowl(g)
-  glaze(g)
-  handle(g)
-  rosetta(g)
-  const left = steam(.43, .055), right = steam(.325, .044)
-  const root = group(g.mesh(), left, right)
-  left.position.fromArray(cup(-.2, .853, -.215))
-  right.position.fromArray(cup(.14, .853, -.145))
-  for (const curl of [left, right]) curl.scale.setScalar(unit)
-  return animated(root, seconds => {
-    left.rotation.z = .087 * Math.sin(1.63 * seconds)
-    left.scale.y = unit * (1.43 + .1 * Math.sin(1.31 * seconds))
-    right.rotation.z = .103 * Math.sin(1.45 * seconds + 1.2)
-    right.scale.y = unit * (1.39 + .11 * Math.sin(1.68 * seconds + 2.1))
+  for (const build of [sideTable, saucer, bowl, glaze, handle, rosetta]) build(g)
+  const left = steam(.43, .055, -.2, -.215), right = steam(.325, .044, .14, -.145)
+  return animated(group(g.mesh(), left, right), seconds => {
+    left.rotation.z = .087 * sin(1.63 * seconds)
+    left.scale.y = unit * (1.43 + .1 * sin(1.31 * seconds))
+    right.rotation.z = .103 * sin(1.45 * seconds + 1.2)
+    right.scale.y = unit * (1.39 + .11 * sin(1.68 * seconds + 2.1))
   })
 }

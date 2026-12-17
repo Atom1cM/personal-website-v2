@@ -44,15 +44,18 @@ export function createMotion(context, reduced, schedule, repaint, railway) {
     const train = railway.paint(position, dt, reduced.matches)
     previous = live && (visible.length || railway.visible) ? now : undefined
     // Keep the train on the display clock even through the tunnel.
-    // Smaller motions such as ripples and fire can skip intermediate draws.
+    // At rest, skip more draws for looping scenery on fast displays.
+    // Keep short wildlife visits at their usual cadence through the last pose.
+    let interval = dt < .018 ? 24 : 16
     let running = false
     for (const actor of visible) {
+      if (actor.duration !== Infinity && actor.time < actor.duration) interval = 16
       if (reduced.matches) actor.time = 0
       else if (painted !== undefined) actor.time = Math.min(actor.duration, actor.time + dt)
       running ||= actor.time < actor.duration
     }
     if (live && (running || railway.visible)) schedule()
-    if (running && live && atRest && painted !== undefined && now - painted < 16) return train
+    if (running && live && atRest && painted !== undefined && now - painted < interval) return train
     painted = live && visible.length ? now : undefined
     for (const actor of visible) actor.animate(actor.time)
     return train || visible.length > 0

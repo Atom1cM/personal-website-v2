@@ -7,7 +7,7 @@ import { foundation } from './ground.js'
 // camera turns so we see the eaves, backs, supports and side walls.
 const yaw = {
   trail: .245, cedar: .25, squirrel: -.17, school: -.06, quad: .178,
-  campus: .129, mill: .99, fox: -.32, journal: -.165, lights: .043,
+  campus: .129, mill: .99, cascade: -.55, lights: .043,
   windmill: .11, lonestar: -.12, coffee: .13, latte: -.78, gull: -.16, cairn: .27
 }
 
@@ -18,13 +18,14 @@ export function createLandmarks(scene, surfaceAt, repaint) {
 
   function install(item, model) {
     const root = item.root = new Group()
+    const { light, animate } = model.userData
     root.name = item.name
-    root.light = model.userData.light
+    root.light = light
     root.matrixAutoUpdate = false
     root.add(model)
     item.parts = []
     model.traverse(part => {
-      if (!model.userData.animate) {
+      if (!animate) {
         part.updateMatrix()
         part.matrixAutoUpdate = false
       }
@@ -36,7 +37,7 @@ export function createLandmarks(scene, surfaceAt, repaint) {
     item.contact = foundation(item.name, root)
     item.bounds = new Box3()
     item.extent = new Box3().setFromObject(model)
-    if (model.userData.animate) item.extent.expandByScalar(.16)
+    if (animate) item.extent.expandByScalar(.16)
     if (item.stop === 7) {
       // As the Bay opens up, the ridge drops through the frame. Let it
       // uncover the full-size flag and gull, tips first. Moving just the
@@ -60,14 +61,14 @@ export function createLandmarks(scene, surfaceAt, repaint) {
 
   function prepare(position) {
     for (const item of landmarks) {
-      if (item.model) continue
+      if (item.model || item.cropped) continue
       const delta = item.stop - position
       let nearby = delta < 2 && delta > -.75
       // Request the coastal props with the Bay when leaving camp.
       if (item.stop === 7 && position <= 6) nearby = false
       // The next bend is outside the field of view on a portrait phone.
       if (position === 0 && item.stop === 1 && (aspect < .7 || item.advance < 0)) nearby = false
-      if (aspect < .58 && (position === 1 || position === 3) && delta > 0) nearby = false
+      if (aspect < .58 && position === 1 && delta > 0) nearby = false
       requestModel(item, nearby, install, repaint, Math.abs(delta) < .25)
     }
   }
@@ -75,55 +76,56 @@ export function createLandmarks(scene, surfaceAt, repaint) {
   function resize(w, h, wide) {
     aspect = w / h
     const spacing = Math.max(.71, Math.min(1, aspect / 1.32))
-    const railGap = .217 * smoothBand(aspect, .58, .96, 1.035, 1.23)
     // Bring the outside edges of the scenery in on nearly square screens.
     const inset = smoothBand(aspect, .65, .9, 1.27, 1.61)
     const balloonScale = smooth(aspect, .49, 1.32)
     const tablet = smoothBand(aspect, .49, .74, .88, 1.2)
     const short = 1 - smooth(h, 310, 680)
     const tiny = 1 - smooth(h, 245, 360)
+    // Preserve sky below the copy on short displays. Scale the cart
+    // and its strand of bulbs together so the roof stays clear.
+    const cart = { wideScale: spacing, size: 1 - .038 * short - .35 * tiny }
+    // Keep the folding table within reach of the chair and inside the route markers.
+    const seating = { out: -.077 * inset, size: 1 - .117 * inset }
+    const controls = { out: .095 * (1 - smooth(w, 278, 315)) }
+    const adjustments = {
+      // In a nearly square crop the near railing can cover the drake
+      // and the outer cherry can hide the windows of the school.
+      ducks: { out: .024 * tablet, size: 1 - .19 * tablet },
+      squirrel: { out: -.217 * smoothBand(aspect, .58, .96, 1.035, 1.23), size: 1 - .085 * inset },
+      school: { size: 1 - .075 * tablet },
+      liveoak: { size: 1 - .16 * short - .27 * tiny },
+      windmill: { size: 1 - .055 * short - .29 * tiny },
+      coffee: cart, lights: cart, chair: seating, latte: seating,
+      boathouse: { out: -.12 * inset },
+      fire: { out: .045 * inset, ahead: .6 * inset },
+      // Leave room for the bottom control on narrow windows and for the
+      // camp text above the tree line on short or nearly square screens.
+      quad: controls, irises: controls,
+      cedars: { size: 1 - Math.max(.52 * (1 - smooth(h, 320, 402)), .21 * tablet) },
+      // The trail curves towards this bank as it leaves the bridge.
+      swordfern: { out: .09 * inset, ahead: 1.15 * inset }
+    }
     for (const item of landmarks) {
       const { name, stop, phone, advance, lift, lateral, tall } = item
       const campus = stop === 1
-      const cart = name === 'coffee' || name === 'lights'
-      let spread = lerp(phone.spread ?? (campus ? .44 : .49), spacing, wide)
-      let scale = lerp(phone.scale ?? (campus ? .63 : .72), cart ? spacing : 1, lift ? balloonScale : wide)
-      let forward = lerp(phone.depth ?? advance, advance, wide)
+      const { out = 0, ahead = 0, size = 1, wideScale = 1 } = adjustments[name] ?? {}
+      let spread = lerp(phone.spread ?? (campus ? .44 : .49), spacing, wide) + out
+      let scale = lerp(phone.scale ?? (campus ? .63 : .72), wideScale, lift ? balloonScale : wide) * size
+      let forward = lerp(phone.depth ?? advance, advance, wide) + ahead
       const clearance = lerp(phone.lift ?? lift, lift, wide) + (phone.tablet ?? 0) * tablet
-      // In a nearly square crop the near railing can cover the drake
-      // and the outer cherry can hide the windows of the school.
-      if (name === 'ducks') {
-        spread += .024 * tablet
-        scale *= 1 - .19 * tablet
+      // Follow the far bank along the right edge of a wide shot.
+      // In portrait the narrower lens looks past the falls to the forest.
+      if (name === 'cascade') {
+        item.cropped = aspect <= .78
+        spread = lerp(1, Math.min(1, .69 * aspect - .28), smooth(aspect, .74, .9))
+        scale *= 1 - .17 * inset
+        forward += lateral * (1 - spread) * .35
       }
-      if (name === 'squirrel') {
-        spread -= railGap
-        scale *= 1 - .085 * inset
-      }
-      if (name === 'school') scale *= 1 - .075 * tablet
       if (name === 'sakura' && lateral < 0) {
         forward -= .1 + .9 * wide
         spread = spread + .073 * tablet + .044 * inset * wide
       }
-      // Preserve a strip of sky below the copy on short displays. Scale
-      // the cart and its strand of bulbs together so the roof stays clear.
-      if (name === 'liveoak') scale *= 1 - .16 * short - .27 * tiny
-      if (name === 'windmill') scale *= 1 - .055 * short - .29 * tiny
-      if (cart) scale *= 1 - .038 * short - .35 * tiny
-      // Keep the folding table within reach of the chair and inside the route markers.
-      if (name === 'chair' || name === 'latte') {
-        spread -= .077 * inset
-        scale *= 1 - .117 * inset
-      }
-      if (name === 'boathouse') spread -= .12 * inset
-      if (name === 'fire') {
-        spread += .045 * inset
-        forward += .6 * inset
-      }
-      // Leave room for the bottom control on narrow windows and for the
-      // camp text above the tree line on short or nearly square screens.
-      if (name === 'quad' || name === 'irises') spread += .095 * (1 - smooth(w, 278, 315))
-      if (name === 'cedars') scale *= 1 - Math.max(.52 * (1 - smooth(h, 320, 402)), .21 * tablet)
       if (name === 'mill') {
         const compact = (1 - smooth(h, 568, 730)) * smooth(aspect, .465, .54) * (1 - wide)
         scale += .129 * compact
@@ -133,21 +135,10 @@ export function createLandmarks(scene, surfaceAt, repaint) {
         spread = Math.max(spread, (1.15 + steps) / lateral)
         forward += 1.85 * (1 - smooth(aspect, .96, 1.42))
       }
-      // The trail curves towards this bank as it leaves the bridge.
-      if (name === 'swordfern') {
-        spread += .09 * inset
-        forward += 1.15 * inset
-      }
-      if (name === 'hemp' || name === 'pine') {
-        spread *= 1 - (name === 'hemp' ? .135 : .285) * inset
-        if (name === 'hemp') spread -= .08 * wide * (1 - inset)
-        scale *= 1 - (name === 'hemp' ? .46 : .35) * inset
-      }
       item.layout = { spread, scale, forward, clearance }
     }
   }
 
-  const patch = new Box3()
   function placeModel(item, position) {
     if (item.reveal && !item.reveal(position)) return false
     const { name, root, stop, lateral, tall, lift, layout } = item
@@ -177,15 +168,7 @@ export function createLandmarks(scene, surfaceAt, repaint) {
     root.scale.setScalar(size)
     root.updateMatrix()
     item.bounds.copy(item.extent)
-    if (item.contact) {
-      item.contact.follow((x, z) => (ground(x, z) - base) / size, size, forward)
-      // The reach of the channel or paving can exceed the house itself.
-      for (let i = 1; i < root.children.length; i++) {
-        const part = root.children[i]
-        part.updateMatrix()
-        item.bounds.union(patch.copy(part.geometry.boundingBox).applyMatrix4(part.matrix))
-      }
-    }
+    item.contact?.follow((x, z) => (ground(x, z) - base) / size, size, forward, item.bounds)
     item.bounds.applyMatrix4(root.matrix).expandByScalar(.008)
     return true
   }
@@ -195,7 +178,7 @@ export function createLandmarks(scene, surfaceAt, repaint) {
       if (!item.model) continue
       const { model, root, stop, bounds } = item
       const delta = stop - position
-      root.visible = delta > -.72 && delta < 1.88 && placeModel(item, position)
+      root.visible = !item.cropped && delta > -.72 && delta < 1.88 && placeModel(item, position)
       if (!root.visible) continue
       const visible = view.intersectsBox(bounds)
       const shadow = sun.castsShadow(bounds)

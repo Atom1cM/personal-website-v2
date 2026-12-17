@@ -1,32 +1,45 @@
 # Lucas Daniel · Local verification
 
-December 15–16, 2026 UTC · Windows · Microsoft Edge 159, Chrome 158 and Windows WebKit
+December 15–17, 2026 UTC · Windows · Microsoft Edge 159, Chrome 158 and Windows WebKit
 
 [Trailhead](http://127.0.0.1:4186/) · [North Texas](http://127.0.0.1:4186/#before-foster) · [UW Foster](http://127.0.0.1:4186/#washington) · [Quantum Tech Partners](http://127.0.0.1:4186/#quantum) · [TD Securities](http://127.0.0.1:4186/#td) · [Travel](http://127.0.0.1:4186/#travel) · [Coffee by the fire](http://127.0.0.1:4186/#hobbies) · [San Francisco](http://127.0.0.1:4186/#summit) · [Reading view](http://127.0.0.1:4186/?view=story) · [About](http://127.0.0.1:4186/about.html)
 
 ## The walk
 
-[Desktop scenes](scenery-desktop.webp) · [Phone scenes](scenery-phone.webp) · [Trail map](route-dec15.webp) · [Reading view and About](pages-dec15.webp)
+[Desktop scenes](scenery-desktop.webp) · [Phone scenes](scenery-phone.webp) · [December 15 map](route-dec15.webp) · [December 15 reading view and About](pages-dec15.webp)
 
-The route runs from the trailhead through North Texas, UW Foster, Quantum Tech Partners, TD Securities, the lake and the campsite to San Francisco. The old lookout is now a bend on the way to the lake. Older bookmarks to `#overlook` and `#ideas` land at North Texas and Coffee, respectively.
+The route runs from the trailhead through North Texas, UW Foster, Quantum Tech Partners, TD Securities, the lake and the campsite to San Francisco. Older bookmarks to `#overlook` and `#ideas` land at North Texas and Coffee, respectively.
 
-Lucas and the sky keep their illustrations. The scenery checks cover 50 Three.js models including ten animated builds. A turning windmill, a live oak, bluebonnets and a Lone Star flag mark North Texas.
+Lucas and the sky keep their illustrations. The scenery checks cover 44 Three.js models including ten animated builds. A turning windmill, a live oak, bluebonnets and a Lone Star flag mark North Texas.
 
 The Quantum watermill faces diagonally toward the trail. The wheel, side window and front steps are visible together. Across 285 layouts, the mill stayed in frame at the stop and the stream ran clear of the surrounding plants. All eight foundation corners met the terrain, and the steps stayed off the path. The wheel completed a 10.5-second revolution around its fixed axle at five sizes. Desktop, square and phone captures also covered the walk from Foster past the mill toward TD.
 
 At camp, a steaming latte rests on a folding table beside the chair. The ivory rim and indigo blanket help separate the cup from the seat. Tests across 283 layouts found no intersections between the table, chair, fire and surrounding plants. At 390 × 844 the cup and handle occupy about 25 × 16 CSS pixels with 8 pixels of steam above the rim. At 320 × 568 the cup is still recognizable, though the foam loses detail.
 
-The train, bridge, tunnels and shadows share the terrain’s WebGL canvas. The train repeats every 24 seconds. Walking from TD to the lake or back takes 8.8 seconds to keep the hiker’s stride in time over the longer distance. Skip walk, direct map jumps and reduced motion remain available. Opening the map pauses motion. The site is silent.
+The seven walks take 23.57 seconds in total, excluding time spent reading. The longest stretch, between TD and the lake, takes 5.7 seconds in either direction. The train repeats every 24 seconds. The map pauses motion, and visitors can skip a walk, jump directly to a stop or turn motion off. The site is silent.
 
-The side marker follows the direction of scrolling. The drawing climbs toward the summit. Matching numbers connect each stop to the drawing and list. On a phone, turning the screen sideways keeps the selected stop and pauses updates to the hidden route caption.
+The side marker follows the walk. It fades during movement and returns to full contrast on hover or keyboard focus. The map and list use matching stop numbers. Rotating a phone keeps the selected stop.
+
+**Read story** (or **Read** on smaller screens) opens the article at the current stop. **Walk the trail** returns to the chapter being read. The article highlights the linked chapter in pale gold. In the illustrated view, the paragraph gets a contrasting background when its line height exceeds 1.42 em or the window is under 320 CSS pixels tall.
 
 The flag and gull stay behind the ridge at Coffee. They come into view on the climb to San Francisco. From there, **Back to trailhead** goes directly to the start. Browser Back returns to San Francisco.
 
 ## Current checks
 
+- The TD paragraph uses one weight throughout. Travel fits on two lines at standard spacing in all 146 Edge and 109 WebKit sizes tested. Together the two stops passed 1,384 checks including increased spacing and simulated screen cutouts. In a separate check of 967 layouts, Travel cleared the balloons in every window at least 320 CSS pixels tall. Shorter windows use the existing contrast background.
+- Edge and Chrome passed the full interactive tour. Layout checks across all eight stops passed in 2,184 Edge views and 1,376 WebKit views, including increased text spacing and simulated screen cutouts. Phone sizes used emulation on Windows.
+- The tour checks the header link and full announcement at every stop. At the trailhead it announces only the stop number and greeting. Keyboard navigation, the article, JavaScript-free reading and both notification paths preserved the latest chapter text, including the national parks and barista details.
+- On desktop, the waterfall stayed at the right edge of Quantum. At 390 × 844, no waterfall geometry was drawn. In samples of 120 browser callbacks on a 165 Hz display, the stationary mill went from 40 redraws to 30, and the campsite from 41 to 29. The moving train kept all 120. Turning on reduced motion stopped the idle redraws.
+- Edge submitted one draw per browser callback throughout 5,035 samples of the moving train on desktop and an emulated phone, including its return from the tunnel. At 568 × 320, the last line of TD cleared the passing smokestack.
+- The walk, article and About fit on one page each on Letter and A4. All ten PDF checks, including script-free pages, retained the chapter content and LinkedIn address. The About footer cleared the contact line at both sizes.
+
+## Earlier checks
+
+These measurements predate the latest captions, header and walking pace. The December 15 screenshots also show the previous wording.
+
 - Edge and Chrome passed the full interactive tour at 1440 × 900 and 390 × 844 and visited all eight stops after resizing to 320 × 568. The suite covers navigation, direct links, audio inactivity, motion settings, lost asset requests and graphics recovery. The layout sweep found no clipping or control collisions in 616 Edge views and 40 WebKit views. Another 296 checks compared the new chapters’ text with the projected landmarks, including simulated cutouts.
 - Extra line spacing gives long headings more room and puts a light or dark background behind each paragraph. With line height set to 1.5, letter spacing to 0.12 em, word spacing to 0.16 em and paragraph spacing to 2 em, 872 Edge views and 160 WebKit views passed the clipping and overlap checks. Applying the same settings just to paragraphs kept the backing visible in all 320 additional views across both engines. The checks included 320 × 568 and 320 × 256.
-- During startup the reading link can wrap in the space normally used by the map. Phone headers passed 852 focused layout and accessibility checks and a separate sweep of 3,122 cases at each spacing setting. These covered the loading and interactive states, with simulated cutouts. The normal layout keeps the LinkedIn arrow at 320 × 568 and 390 × 844. With less room it hides the arrow, then stacks the links if necessary.
+- Phone headers passed 852 focused layout and accessibility checks and a separate sweep of 3,122 cases at each spacing setting. These covered the loading and interactive states, with simulated cutouts.
 - With the entry script delayed at Quantum, 156 link checks in Edge and WebKit verified the text, hit targets and space between controls. In 104 light and dark forced-color checks in Edge and Chrome, the reading link’s focus background matched the link’s width and height.
 - The previous webfonts lacked letters in North Texas and Coffee. All 65 sampled headings, notes and map labels in the walk, article, map and About used the expected typeface after rebuilding the subsets. The font checks inspect the faces Chromium actually used to draw each string.
 - Edge and WebKit each passed 68 reading checks. These include About round trips with JavaScript disabled, legacy bookmarks, taller headers with increased text spacing and a failed entry script. Another 56 startup cases across the two engines covered keyboard access and Back and Forward while scripts or graphics were still loading. The highlighted stop, title, chapter links and scroll position followed the selected bookmark.
@@ -61,7 +74,9 @@ The [sharing card](../public/lucas-daniel.jpg), [sample crops](sharing-crops.web
 
 Local checks parsed both pages with scripts disabled, including their first 2 KiB, and decoded the 1200 × 630 JPEG. A second build used a reserved HTTPS example origin to check canonical and absolute sharing links offline. Both builds include the three font licenses and the Three.js license. Live link previews still require a public origin.
 
-A clean export reproduced all 24 generated artwork and font files byte for byte. The other three web assets are independent inputs. The local archive retains 120 superseded source and artwork files plus four older desktop and phone previews. Each folder under `.local-archive/retired-*` has a manifest of original paths, sizes and SHA-256 checksums for recovery.
+A clean export reproduced 24 artwork and font files byte for byte. Keep `alpenglow-phone.webp`, `alpenglow-wide.webp` and `trail-map.webp` in `assets/web/`. The exporter reads its masters elsewhere and leaves those three images untouched.
+
+The local archive retains 120 superseded files and four older previews. Each `.local-archive/retired-*` folder records the original paths, sizes and SHA-256 checksums for recovery.
 
 ## Earlier builds
 
@@ -79,9 +94,9 @@ Run `python -B scripts/prepare-art.py` with Pillow and fontTools to export the a
 
 ## Before publication
 
-Confirm the December 2026 graduation status with Lucas. Update the Foster paragraph in [the trail and reading view](../index.html) and the corresponding [About paragraph](../about.html) together. Use past tense only after graduation is confirmed. Recheck the planned July 2027 start in both pages and their sharing descriptions at the same time.
+The [trail and reading view](../index.html) and [About](../about.html) reflect the December 2026 graduation. If the July 2027 start changes, update both pages and their sharing descriptions together.
 
-Set `SITE_URL` to the chosen HTTPS origin, run `npm run build:hosted`, then run `node tests/social.mjs` with the same environment. After publication, the checker also accepts the live origin as its first argument.
+Vite generates the Open Graph and Twitter tags from each page’s title and description. Set `SITE_URL` to the chosen HTTPS origin, run `npm run build:hosted`, then run `node tests/social.mjs` with the same environment. Publish the contents of `dist/`. After publication, the checker also accepts the live origin as its first argument.
 
 ## Checks that need hardware or a public site
 

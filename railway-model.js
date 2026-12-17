@@ -1,6 +1,6 @@
 import { Box3, Group, Vector3 } from 'three'
-import { length, lerp, path, smooth, smoothBand, TAU, trailScale } from './route.js'
-import { metalwork, surface } from './railway-geometry.js'
+import { length, lerp, path, smooth, smoothBand, trailScale } from './route.js'
+import { facet, group, metalwork, surface, TAU } from './scenery/craft.js'
 import { east, recess, viaduct, west } from './railway-bridge.js'
 import { coach, coachLength, locomotive } from './railway-train.js'
 
@@ -13,13 +13,12 @@ function steam() {
     [.53, .82, 0xfff5d5], [.88, .44, 0xfffbe7], [.99, .04, 0xfffae4]]
   for (const [x, y, z, r] of [[0, 0, 0, .98], [-.85, -.22, -.17, .72], [.63, -.27, .45, .62]]) {
     let last
-    for (let j = 0; j < levels.length; j++) {
-      const [h, radius, ink] = levels[j]
+    for (const [j, [h, radius, ink]] of levels.entries()) {
       const ring = []
       for (let i = 0; i <= sides; i++) {
         const theta = i * TAU / sides + j * .19
         ring.push([x + Math.cos(theta) * radius * r, y + h * r, z + Math.sin(theta) * radius * r])
-        if (last && i) face(ink, [last[i - 1], last[i], ring[i], ring[i - 1]], .93, 1.05)
+        if (last && i) face(ink, facet(last, ring, i - 1, i), .93, 1.05)
       }
       last = ring
     }
@@ -29,7 +28,7 @@ function steam() {
 
 export function buildRailway(scene, crossing, castsShadow) {
   const train = new Group()
-  const track = new Group().add(train)
+  const track = group(train)
   track.rotation.y = .41
   track.position.set(...crossing)
   track.updateMatrix()
@@ -75,9 +74,6 @@ export function buildRailway(scene, crossing, castsShadow) {
   const finish = exit - firstCoach - cars.length * coachLength
   const loop = start - finish
   let opacity = 1
-  function tint(part) {
-    if (part.style) part.style.opacity = opacity
-  }
 
   function move(position, camera, view, time) {
     track.visible = position > 2.07 && position < 3.68
@@ -87,7 +83,7 @@ export function buildRailway(scene, crossing, castsShadow) {
     const visibility = smooth(position, 2.07, 2.235) ** 2
     if (opacity !== visibility) {
       opacity = visibility
-      track.traverse(tint)
+      track.traverse(part => { if (part.style) part.style.opacity = opacity })
     }
     for (const { arch, bounds } of arches) arch.visible = visibleOrCasting(arch, view, bounds)
     // The near end of the bridge already magnifies motion. Keep the speed

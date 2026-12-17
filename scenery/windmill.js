@@ -1,18 +1,9 @@
-import { TAU } from '../route.js'
-import { animated, craft, group } from './craft.js'
+import { animated, between, board, craft, facet, group, radial, sides, TAU } from './craft.js'
 
 const { sin, cos } = Math
 const mast = -.078, axle = .787, nose = .119
 const iron = 0x394349, slate = 0x576771, zinc = 0x9caeac, pewter = 0xd3cfb3
 const rust = 0x8b4a31, oxblood = 0x792f24, enamel = 0xb6452d, brass = 0xe6a653
-
-const radial = (a, r, z) => [r * cos(a), r * sin(a), z]
-
-// Paint one facet at a time where neighbouring bands alternate along an edge.
-function facet(base, rim, i) {
-  const j = (i + 1) % base.length
-  return [base[i], base[j], rim[j], rim[i]]
-}
 
 function rivet(g, x, y, z, radius, ink) {
   g.turn('z', x, y, z, [[0, radius], [.004, radius * .8, rust], [.004, 0, ink]], 5, true)
@@ -36,22 +27,21 @@ function sail(g, i) {
   const paint = [oxblood, 0x9b3927, enamel, 0xcf5634, 0xf48d54]
   const tone = [.52, .8, 1.12, 1, .91, .72]
   for (let j = 1; j < rows.length; j++) {
-    const a = rows[j - 1], b = rows[j]
     const ink = j === 4 ? paint : metal
     const low = tone[j - 1] * weather, high = tone[j] * weather
     for (let k = 0; k < chord.length - 1; k++) {
+      const face = facet(rows[j - 1], rows[j], k)
+      const [a, b, c, d] = face
       // Let a few cloudy facets of old zinc show through the brighter
       // folds. Cut chips out of the paint itself, without a decal layer.
-      if ((j === 2 && k === 2) || (j === 3 && k === 3)) {
-        g.face(ink[k], [a[k], a[k + 1], b[k + 1]], low, high)
-        g.face(j === 2 ? 0x9aacaa : 0xc6c5aa, [b[k + 1], b[k], a[k]], high, low)
+      if (j === k && (j === 2 || j === 3)) {
+        g.face(ink[k], [a, b, c], low, high)
+        g.face(j === 2 ? 0x9aacaa : 0xc6c5aa, [c, d, a], high, low)
       } else if (j === 4 && k === 2 && i % 4 === 1) {
-        const chip = b[k].map((p, d) => p * .72 + a[k][d] * .28)
-        g.face(ink[k], [a[k], a[k + 1], b[k + 1], chip], low, high)
-        g.face(metal[k], [b[k], b[k + 1], chip], high, low)
-      } else {
-        g.face(ink[k], [a[k], a[k + 1], b[k + 1], b[k]], low, high)
-      }
+        const chip = between(d, a, .28)
+        g.face(ink[k], [a, b, c, chip], low, high)
+        g.face(metal[k], [d, c, chip], high, low)
+      } else g.face(ink[k], face, low, high)
     }
   }
   // Fold the cut ends around the back, leaving a dark edge in profile.
@@ -98,7 +88,7 @@ function tail(g) {
   // A furled vane angles back from the hinge. Keep the boom and both
   // sides of the rolled rim visible as the trail goes past the tower.
   const point = (x, y, z = 0) => [x, axle + y, -.019 - (x - mast) * .42 + z]
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     g.beam(slate, point(mast, side * .012), point(.281, side * .041), .009, .008)
   }
   g.beam(iron, point(.042, -.022), point(.135, .029), .006, .005)
@@ -124,7 +114,7 @@ function tail(g) {
   const star = (a, r, z) => point(.239 - sin(a) * r, .004 + cos(a) * r, z)
   for (let i = 0; i < 5; i++) {
     const a = i * TAU / 5
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       g.face(side < 0 ? 0xf2d99f : 0xffefc3,
         [star(a, .038, .011), star(a + side * TAU / 10, .016, .011), star(0, 0, .017)], .92, 1.14)
     }
@@ -136,7 +126,7 @@ const levels = [.061, .24, .393, .518, .636]
 
 function pier(g, x, z) {
   // Tapered limestone block with a chamfer around the top and an iron shoe.
-  const square = (y, r) => [[x - r, y, z + r], [x + r, y, z + r], [x + r, y, z - r], [x - r, y, z - r]]
+  const square = (y, r) => board(x - r, x + r, y, y, z + r, z - r)
   const base = square(-.026, .027), shoulder = square(.021, .023), cap = square(.027, .018)
   const stone = [0xb4936b, 0x8a7259, 0x947557, 0xd6b080]
   stone.forEach((ink, i) => {
@@ -163,8 +153,8 @@ function leg(g, sx, sz) {
 }
 
 function lattice(g) {
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) leg(g, sx, sz)
-  for (const side of [-1, 1]) for (const crosswise of [true, false]) {
+  for (const sx of sides) for (const sz of sides) leg(g, sx, sz)
+  for (const side of sides) for (const crosswise of [true, false]) {
     const front = crosswise && side > 0
     const at = (end, y, offset) => {
       const u = span(y) * end, v = side * (span(y) + offset)
@@ -177,14 +167,14 @@ function lattice(g) {
       if (i === 0) continue
       // The crossed tie straps pass on opposite sides of each other.
       const low = levels[i - 1]
-      for (const end of [-1, 1]) {
+      for (const end of sides) {
         const offset = .001 + end * .003
         g.beam(front ? iron : 0x687778, at(end, low, offset), at(-end, y, offset),
           front ? .009 : .006, .0035, roll)
       }
     }
   }
-  for (const y of levels) for (const side of [-1, 1]) {
+  for (const y of levels) for (const side of sides) {
     const x = mast + side * span(y), z = span(y) + .012
     g.box(iron, x - .01, x + .01, y - .01, y + .01, z - .008, z)
     rivet(g, x, y, z - .001, .0048, pewter)
@@ -201,10 +191,10 @@ function lattice(g) {
 
 function platform(g) {
   // A few sun-bleached planks over a pair of steel joists.
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const z = side * .045
     g.box(iron, mast - .102, mast + .102, .514, .529, z - .006, z + .006)
-    for (const end of [-1, 1]) {
+    for (const end of sides) {
       g.beam(slate, [mast + end * span(.435), .435, side * span(.435)],
         [mast + end * .093, .523, z], .008, .006)
     }
@@ -312,43 +302,34 @@ function bluebonnet(g, x, z, h, lean) {
   const stalk = t => [x + t * lean, h * t, z]
   g.rod(0x517433, stalk(-.08), stalk(.98), .0027, .0014, 4)
   // Descending tiers of blue petals, capped by the little white flag.
-  for (let i = 0; i < 5; i++) {
+  const petals = [0x343879, 0x3f54b2, 0x5364d5, 0x889df4, 0xfef2ce]
+  petals.forEach((ink, i) => {
     const t = .48 + i * .112, r = h * (.153 - .014 * i)
-    const ink = [0x343879, 0x3f54b2, 0x5364d5, 0x889df4, 0xfef2ce][i]
     const [u, y] = stalk(t), base = stalk(t - .06)
     for (let j = 0; j < 3; j++) {
       const a = i * 1.55 + j * TAU / 3
       const tip = [u + r * cos(a), y + h * .07, z + r * sin(a)]
       g.leaf(ink, base, tip, r * 1.11, a, r * .26)
     }
-  }
+  })
 }
 
 function prairie(g) {
-  for (const [x, z, r, h] of [[-.18, .145, .041, .032], [-.133, .162, .026, .018],
-    [-.243, -.053, .034, .032], [.026, .146, .027, .019], [.244, .149, .032, .022]]) {
-    limestone(g, x, z, r, h)
-  }
-  for (const [x, z, h] of [[-.248, .137, .063], [-.218, -.09, .068], [-.164, .17, .045],
-    [-.031, .094, .054], [.072, .149, .042], [.221, .153, .036], [.262, .126, .05]]) {
-    grass(g, x, z, h)
-  }
+  const rocks = [[-.18, .145, .041, .032], [-.133, .162, .026, .018],
+    [-.243, -.053, .034, .032], [.026, .146, .027, .019], [.244, .149, .032, .022]]
+  for (const rock of rocks) limestone(g, ...rock)
+  const tufts = [[-.248, .137, .063], [-.218, -.09, .068], [-.164, .17, .045],
+    [-.031, .094, .054], [.072, .149, .042], [.221, .153, .036], [.262, .126, .05]]
+  for (const tuft of tufts) grass(g, ...tuft)
   bluebonnet(g, -.246, .152, .113, -.022)
   bluebonnet(g, -.26, .136, .082, -.031)
   bluebonnet(g, -.231, .163, .075, .009)
   bluebonnet(g, .264, .132, .072, .027)
 }
 
-export function create(name) {
-  if (name !== 'windmill') return
+export function create() {
   const frame = craft(), fan = wheel()
-  lattice(frame)
-  platform(frame)
-  gearbox(frame)
-  tail(frame)
-  pump(frame)
-  stockTank(frame)
-  prairie(frame)
+  for (const build of [lattice, platform, gearbox, tail, pump, stockTank, prairie]) build(frame)
   return animated(group(frame.mesh(), fan), seconds => {
     fan.rotation.z = .12 - seconds * TAU / 18
   })

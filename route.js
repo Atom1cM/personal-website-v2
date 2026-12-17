@@ -14,7 +14,6 @@ export const smoothBand = (value, start, full, fade, end) =>
   smooth(value, start, full) * (1 - smooth(value, fade, end))
 
 export const lerp = (from, to, part) => (1 - part) * from + part * to
-export const TAU = Math.PI * 2
 
 // The terrain and independently loaded scenery must repeat the same sequences.
 export function seeded(seed) {
@@ -41,22 +40,24 @@ export function chapterAt(point) {
   return from + (point - stops[from]) / (stops[to] - stops[from])
 }
 
-// Durations are in milliseconds. At peak easing speed, 4.4 seconds per
-// terrain unit keeps the hiker's stride below 30 fps on the long lake pass.
+export const strideFrames = 12
+export const gaitFramesPerUnit = 5 * strideFrames
+
+// Durations are in milliseconds. Easing peaks at 1.4 times the average
+// speed, so 2.85 seconds per terrain unit keeps even the lake pass below 30 fps.
 export function walkDuration(from, to) {
   const span = Math.abs(to - from)
   if (!span) return 0
   // A step taken as scrolling settles can be slightly longer than one
   // chapter. Only an explicit second input should shorten that walk.
   const distance = Math.abs(trailPosition(to) - trailPosition(from))
-  return Math.max(4400 * distance, 5200 * Math.sqrt(distance / span) * span ** .72)
+  return Math.max(2850 * distance, 3300 * Math.sqrt(distance / span) * span ** .72)
 }
 
 // A step near a stop can cross the boundary between short and long legs.
 // Ease over ground distance there so the hiker keeps a continuous pace.
 export function walkPosition(from, to, t) {
-  const progress = smooth(t, 0, 1) * .72 + t * .28
-  if (Math.abs(to - from) <= 1) return lerp(from, to, progress)
+  const progress = smooth(t, 0, 1) * .8 + t * .2
   return chapterAt(lerp(trailPosition(from), trailPosition(to), progress))
 }
 
@@ -89,22 +90,25 @@ export function routeDirection(position) {
 }
 
 export function cameraBearing(position) {
-  const campusView = smoothBand(position, 0, .92, 1.08, 2)
-  const rightSweep = .42 * Math.sin(position * Math.PI) ** 2 * (1 - smooth(position, 1.6, 2))
+  if (position < 2) {
+    const campusView = smoothBand(position, 0, .92, 1.08, 2)
+    const rightSweep = .42 * Math.sin(position * Math.PI) ** 2 * (1 - smooth(position, 1.6, 2))
+    return lerp(rightSweep, campusAngle, campusView) + .12 * (1 - smooth(position, 0, .38))
+  }
+  if (position <= 3 || position >= 4) return 0
   const mountain = smoothBand(position, 3, 3.34, 3.33, 3.82)
-  const leftSweep = position > 3 && position < 4
-    ? Math.sin(position * Math.PI) * (1 - smooth(position, 3.91, 4)) : 0
-  return campusAngle * campusView + rightSweep * (1 - campusView)
-    + .37 * leftSweep + .96 * mountain + .12 * (1 - smooth(position, 0, .38))
+  const leftSweep = Math.sin(position * Math.PI) * (1 - smooth(position, 3.91, 4))
+  return .37 * leftSweep + .96 * mountain
 }
 
-function heading(distance) {
-  return (path(distance - 1.5) - path(distance + 1.5)) / 3
+export function extent(distance) {
+  const heading = (path(distance - 1.5) - path(distance + 1.5)) / 3
+  return .98 + .13 * Math.cos(distance / 4.5) + .26 * Math.abs(heading)
 }
+
 // Ease the grade to zero at Foster so the side-on trail is level in the frame.
 export const slope = distance => .016 * (Math.min(distance, 80) - 8 * smooth(distance, 12, 24)) + 1.58 * smooth(distance, 55, 72)
   + 2.15 * smooth(distance, 102, 124)
-export const extent = distance => .98 + .13 * Math.cos(distance / 4.5) + .26 * Math.abs(heading(distance))
 export const crossings = [{ start: 23, finish: 31, rails: true }, { start: 79, finish: 102, rails: false }]
 
 export function deckHeight(distance) {
@@ -120,21 +124,19 @@ export function deckHeight(distance) {
 // each grid cell. Paper props pivot on this surface as the trail bends.
 export const cellWidth = .75
 export const cellDepth = .5
-export const gridWidth = 36 / cellWidth
+const gridWidth = 36 / cellWidth
+const gridStride = 2 * gridWidth + 1
+export const gridIndex = (x, z) => (z + 18) / cellDepth * gridStride + gridWidth + x / cellWidth
 
 export function sampleGrid(heights) {
-  function gridHeight(x, z) {
-    return heights[(z + 18) / cellDepth * (2 * gridWidth + 1) + gridWidth + x / cellWidth]
-  }
-
   function surfaceAt(east, distance) {
     const x = Math.floor(east / cellWidth) * cellWidth
     const z = Math.floor(distance / cellDepth) * cellDepth
     const u = (east - x) / cellWidth
     const v = (distance - z) / cellDepth
-    const corner = u > v ? gridHeight(x + cellWidth, z) : gridHeight(x, z + cellDepth)
-    return (1 - Math.max(u, v)) * gridHeight(x, z) + Math.abs(u - v) * corner
-      + Math.min(u, v) * gridHeight(x + cellWidth, z + cellDepth)
+    const i = gridIndex(x, z)
+    return (1 - Math.max(u, v)) * heights[i] + Math.abs(u - v) * heights[i + (u > v ? 1 : gridStride)]
+      + Math.min(u, v) * heights[i + gridStride + 1]
   }
-  return { gridHeight, surfaceAt }
+  return { gridHeight: (x, z) => heights[gridIndex(x, z)], surfaceAt }
 }

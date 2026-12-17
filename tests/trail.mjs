@@ -1,6 +1,6 @@
 // Run against a local production preview. Override TRAIL_URL and BROWSER_CHANNEL
 // to check another Vite port or an installed Chromium-based browser.
-import assert from 'node:assert/strict'
+import { deepEqual, equal, ok } from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
 const base = process.env.TRAIL_URL || 'http://127.0.0.1:4186/'
@@ -9,7 +9,17 @@ const ids = ['trailhead', 'before-foster', 'washington', 'quantum', 'td', 'trave
 const errors = []
 const phone = { width: 390, height: 844 }
 const stillPhone = { viewport: phone, reducedMotion: 'reduce' }
+const stillView = (width, height) => ({ viewport: { width, height }, reducedMotion: 'reduce' })
+const touchScreen = { isMobile: true, hasTouch: true }
+const resize = (page, width, height) => page.setViewportSize({ width, height })
 const resources = page => page.evaluate(() => performance.getEntriesByType('resource').map(item => item.name))
+const pageURL = page => new URL(page.url())
+const linkHash = (page, selector) => page.locator(selector).evaluate(link => link.hash)
+const text = (page, selector) => page.locator(selector).textContent()
+const opacity = (page, selector) => page.locator(selector).evaluate(el => getComputedStyle(el).opacity)
+const visibleSections = page => page.locator('.journal section:visible')
+const readableSections = page => page.locator('.journal section:visible:not([inert])')
+const sectionIds = sections => sections.evaluateAll(nodes => nodes.map(node => node.id))
 
 async function createPage(options, dropped = new Set()) {
   const page = await browser.newPage(options)
@@ -33,11 +43,22 @@ async function createPage(options, dropped = new Set()) {
   return page
 }
 
-async function open(path, options, setup) {
+async function open(path, options = stillPhone, setup) {
   const page = await createPage(options)
   if (setup) await page.addInitScript(setup)
   await page.goto(new URL(path, base).href, { waitUntil: 'networkidle' })
   return page
+}
+
+async function openStop(index, options, setup) {
+  const page = await open('#' + ids[index], options, setup)
+  await at(page, index)
+  return page
+}
+
+async function setMotion(page, reducedMotion, ready) {
+  await page.emulateMedia({ reducedMotion })
+  if (ready) await page.waitForSelector(ready)
 }
 
 // A deep link must be readable and escapable even while the entry module
@@ -54,13 +75,13 @@ async function slowOpening() {
     await page.goto(new URL('#td', base).href, { waitUntil: 'commit' })
     await page.waitForFunction(() => document.readyState !== 'loading')
     await page.waitForSelector('html.starting .skip')
-    assert.deepEqual(await page.locator('.journal section:visible').evaluateAll(nodes => nodes.map(n => n.id)), ['td'])
-    assert.equal(await page.locator('.about').evaluate(el => el.hash), '#td')
+    deepEqual(await sectionIds(visibleSections(page)), ['td'])
+    equal(await linkHash(page, '.about'), '#td')
     await page.click('.skip')
     await page.waitForSelector('.resume')
-    assert.equal(new URL(page.url()).search, '?view=story')
-    assert.equal(new URL(page.url()).hash, '#td')
-    assert.equal(await page.locator('.resume').evaluate(el => el.hash), '#td')
+    equal(pageURL(page).search, '?view=story')
+    equal(pageURL(page).hash, '#td')
+    equal(await linkHash(page, '.resume'), '#td')
   } finally {
     release()
     await page.close()
@@ -84,29 +105,27 @@ async function dropRequests(pattern, failures) {
 async function droppedRailway() {
   for (const [id, failures] of [['td', 1], ['quantum', 1], ['quantum', 2]]) {
     const { page, count, loaded } = await dropRequests(/\/railway-model(?:-[\w-]+)?\.js(?:\?.*)?$/, failures)
-    await Promise.all([
+    await at(page, 4, Promise.all([
       failures === 2
         ? page.waitForEvent('console', message => message.text().includes('Unable to build the railway'))
         : loaded(),
       page.goto(new URL('#' + id, base).href, { waitUntil: 'domcontentloaded' }).then(async () => {
         if (id !== 'quantum') return
         await at(page, 3)
-        assert.equal(count(), 0)
+        equal(count(), 0)
         await page.click('.advance')
       })
-    ])
-    await at(page, 4)
+    ]))
     if (failures === 2) {
       // Exhausting the retry must not start a loop on the bridge. Allow
       // another attempt once the visitor leaves and approaches it again.
-      await page.setViewportSize({ width: 390, height: 765 })
+      await resize(page, 390, 765)
       await page.waitForTimeout(450)
-      assert.equal(count(), failures)
+      equal(count(), failures)
     }
     await at(page, 5, page.keyboard.press('ArrowDown'))
-    await Promise.all([failures === 2 && loaded(), page.keyboard.press('ArrowUp')])
-    await at(page, 4)
-    assert.equal(count(), failures + 1)
+    await at(page, 4, Promise.all([failures === 2 && loaded(), page.keyboard.press('ArrowUp')]))
+    equal(count(), failures + 1)
     await page.close()
   }
 }
@@ -115,54 +134,51 @@ async function droppedRailway() {
 // without starting a request loop while the visitor is still at the trailhead.
 async function droppedScenery() {
   const { page, count, loaded } = await dropRequests(/\/windmill(?:-[\w-]+)?\.js(?:\?.*)?$/, 2)
-  await Promise.all([
+  await at(page, 0, Promise.all([
     page.waitForEvent('console', message => message.text().includes('Unable to build windmill')),
     page.goto(base)
-  ])
-  await at(page, 0)
-  await page.setViewportSize({ width: 390, height: 780 })
+  ]))
+  await resize(page, 390, 780)
   await page.waitForTimeout(420)
-  assert.equal(count(), 2)
-  await Promise.all([loaded(), page.keyboard.press('ArrowDown')])
-  await at(page, 1)
+  equal(count(), 2)
+  await at(page, 1, Promise.all([loaded(), page.keyboard.press('ArrowDown')]))
   await at(page, 0, page.keyboard.press('ArrowUp'))
   await at(page, 1, page.keyboard.press('ArrowDown'))
-  assert.equal(count(), 3)
+  equal(count(), 3)
   await page.close()
 }
 
 async function eveningLandscapes() {
-  const page = await open('#td', stillPhone)
-  const files = () => resources(page)
+  const page = await openStop(4)
   const loaded = name => page.waitForFunction(name =>
     performance.getEntriesByType('resource').some(entry => entry.name.includes(name)), name)
-  await at(page, 4)
-  assert.ok(!(await files()).some(path => path.includes('alpenglow-')))
+  ok(!(await resources(page)).some(path => path.includes('alpenglow-')))
   await at(page, 5, page.click('.advance'))
   await loaded('alpenglow-phone')
-  assert.ok(!(await files()).some(path => path.includes('sunset-')))
+  ok(!(await resources(page)).some(path => path.includes('sunset-')))
   await at(page, 6, page.click('.advance'))
   await loaded('sunset-')
-  assert.ok(!(await files()).some(path => /\/(?:gate|bay)-/.test(path)))
+  ok(!(await resources(page)).some(path => /\/(?:gate|bay)-/.test(path)))
   await at(page, 7, page.click('.advance'))
   await loaded('/bay-')
   await loaded('/gate-')
-  assert.equal((await files()).filter(path => path.includes('alpenglow-')).length, 1)
+  equal((await resources(page)).filter(path => path.includes('alpenglow-')).length, 1)
   await page.close()
 }
 
 // Wait for the triggering input or history change before checking the landing.
-async function at(page, index, navigation) {
+async function at(page, index, navigation, hash) {
   if (navigation) await navigation
   await page.waitForFunction(({ index, id }) => {
     const chapter = document.getElementById(id)
     return chapter.offsetWidth && !chapter.inert && Math.abs(scrollY - index * innerHeight) < 1
       && !document.querySelector('.walking') && document.querySelector('.pose:not([hidden])')?.naturalWidth
   }, { index, id: ids[index] })
-  assert.equal(await page.locator('.counter').textContent(), `0${index + 1} / 08`)
-  assert.equal(await page.locator('#stops [aria-current]').getAttribute('href'), '#' + ids[index])
-  assert.equal(await page.locator('.journal section:visible').count(), 1)
-  assert.equal(await page.evaluate(() => document.body.scrollWidth), page.viewportSize().width)
+  equal(await text(page, '.counter'), `0${index + 1} / 08`)
+  equal(await page.locator('#stops [aria-current]').getAttribute('href'), '#' + ids[index])
+  equal(await visibleSections(page).count(), 1)
+  equal(await page.evaluate(() => document.body.scrollWidth), page.viewportSize().width)
+  if (hash !== undefined) equal(pageURL(page).hash, hash)
 }
 
 // A loaded webfont can still lack individual letters. Check the glyphs
@@ -175,10 +191,10 @@ async function checkLettering(page, selector, family) {
     await session.send('CSS.enable')
     const { root } = await session.send('DOM.getDocument')
     const { nodeIds } = await session.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector })
-    assert.ok(nodeIds.length, 'No lettering found for ' + selector)
+    ok(nodeIds.length, 'No lettering found for ' + selector)
     for (const [i, nodeId] of nodeIds.entries()) {
       const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId })
-      assert.deepEqual(fonts.map(font => font.familyName), [family],
+      deepEqual(fonts.map(font => font.familyName), [family],
         'Unexpected font in ' + await page.locator(selector).nth(i).textContent())
     }
   } finally {
@@ -189,15 +205,15 @@ async function checkLettering(page, selector, family) {
 async function tour(viewport) {
   // Touch users get the first destination by name instead of the scroll
   // hint. The swipe test covers that version of the button.
-  const directions = [
-    ['Scroll to climb', 'Scroll to climb · North Texas'],
-    ['Walk to Foster', 'Walk to Foster School of Business'],
-    ['To Quantum', 'To Quantum Tech Partners'],
-    ['To TD Securities'],
-    ['To the lake', 'To the lake · Travel'],
-    ['Coffee break'],
-    ['To San Francisco'],
-    ['Back to trailhead']
+  const expected = [
+    ['squirrel', 'Scroll to climb', 'Scroll to climb · North Texas'],
+    ['windmill', 'Walk to Foster', 'Walk to Foster School of Business'],
+    ['cherry trees', 'To Quantum', 'To Quantum Tech Partners'],
+    ['watermill', 'To TD Securities'],
+    ['railway', 'To the lake', 'To the lake · Travel'],
+    ['ducks', 'Coffee break'],
+    ['campfire', 'To San Francisco'],
+    ['Golden Gate Bridge', 'Back to trailhead']
   ]
   const page = await open('', { viewport, reducedMotion: 'reduce' }, () => {
     // Exercise both notification paths, even in a single browser.
@@ -214,9 +230,9 @@ async function tour(viewport) {
   await at(page, 0)
   for (const nav of ['.route', '#stops']) {
     const order = await page.locator(nav + ' a').evaluateAll(links => links.map(link => link.hash.slice(1)))
-    assert.deepEqual(order, ids)
+    deepEqual(order, ids)
   }
-  assert.ok(!(await resources(page)).some(url => /railway-model|landmark-|edge-|\/(?:camp|bay|gate)-|stride-|ascent-/.test(url)))
+  ok(!(await resources(page)).some(url => /railway-model|landmark-|edge-|\/(?:camp|bay|gate)-|stride-|ascent-/.test(url)))
   const suns = []
   for (const [index, id] of ids.entries()) {
     await page.click('.map-button')
@@ -225,44 +241,47 @@ async function tour(viewport) {
     const link = page.locator(`#stops a[href="#${id}"]`)
     const stamp = link.locator('.stamp')
     if (await stamp.isVisible()) {
-      assert.equal(await stamp.evaluate(node => {
+      equal(await stamp.evaluate(node => {
         const { x, y, width, height } = node.getBoundingClientRect()
         return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('a')?.hash
       }), '#' + id)
     }
-    await link.locator('.plot').click()
-    await at(page, index)
-    const [button, name = button] = directions[index]
-    assert.equal(await page.locator('.advance span').textContent(), button)
-    assert.equal(await page.locator('.advance').getAttribute('aria-label'), name)
+    await at(page, index, link.locator('.plot').click())
+    ok(await page.locator('.tools .skip').isVisible())
+    equal(await linkHash(page, '.skip'), index ? '#' + id : '')
+    const [illustration, button, name = button] = expected[index]
+    equal(await text(page, '.advance span'), button)
+    equal(await page.locator('.advance').getAttribute('aria-label'), name)
     // Browsing to the live text must not scroll to the end of the runway.
-    assert.equal(await page.locator('.announcement').evaluate(el => el.getBoundingClientRect().top), 0)
+    equal(await page.locator('.announcement').evaluate(el => el.getBoundingClientRect().top), 0)
+    const message = await page.evaluate(() =>
+      window.lastNotification || document.querySelector('.announcement').textContent)
     if (index) {
-      const context = await page.locator(`#${id} .note`).textContent()
-      const title = await page.locator(`#${id} h2`).textContent()
-      const message = await page.evaluate(() =>
-        window.lastNotification || document.querySelector('.announcement').textContent)
-      assert.ok(message.includes(context) && message.includes(title))
-      assert.equal(await page.locator(`#${id} h2`).getAttribute('aria-level'), '1')
+      const context = await text(page, `#${id} .note`)
+      const title = await text(page, `#${id} h2`)
+      equal(message, `Stop ${index + 1} of 8. ${title}. ${context}. ${await text(page, '#' + id + ' p')}`)
+      equal(await page.locator(`#${id} h2`).getAttribute('aria-level'), '1')
       if (await page.evaluate(() => Boolean(window.lastNotification))) {
-        assert.equal(await page.locator('.announcement').textContent(), '')
+        equal(await text(page, '.announcement'), '')
       }
+    } else {
+      equal(message, 'Stop 1 of 8. Hi, I’m Lucas Daniel.')
+      equal(await page.locator('#trailhead p').count(), 0)
     }
-    assert.equal(new URL(page.url()).hash, '#' + id)
+    equal(pageURL(page).hash, '#' + id)
     suns.push(await page.locator('.sun').evaluate(el => el.getBoundingClientRect().x + el.getBoundingClientRect().width / 2))
-    assert.equal(await page.locator('.stage canvas:visible').count(), 1)
-    const illustration = ['squirrel', 'windmill', 'cherry trees', 'watermill', 'railway', 'ducks', 'campfire', 'Golden Gate Bridge'][index]
-    assert.ok((await page.locator('.pose:not([hidden])').getAttribute('alt')).includes(illustration))
+    equal(await page.locator('.stage canvas:visible').count(), 1)
+    ok((await page.locator('.pose:not([hidden])').getAttribute('alt')).includes(illustration))
     if (index >= 6) {
-      assert.equal(await page.locator('.sun').evaluate(n => getComputedStyle(n).opacity), index === 6 ? '1' : '0')
-      assert.equal(await page.locator('.night').evaluate(n => getComputedStyle(n).opacity), index === 7 ? '1' : '0')
+      equal(await opacity(page, '.sun'), index === 6 ? '1' : '0')
+      equal(await opacity(page, '.night'), index === 7 ? '1' : '0')
     }
   }
-  assert.ok(suns.every((value, i) => !i || value < suns[i - 1]), 'Sun must travel right to left')
+  ok(suns.every((value, i) => !i || value < suns[i - 1]), 'Sun must travel right to left')
   await at(page, 0, page.click('.advance'))
   await page.click('.map-button')
   await page.keyboard.press('Escape')
-  assert.equal(await page.evaluate(() => document.activeElement.matches('.map-button')), true)
+  equal(await page.evaluate(() => document.activeElement.matches('.map-button')), true)
   await at(page, 1, page.keyboard.press('ArrowDown'))
   await at(page, 2, page.mouse.wheel(0, 130))
   await at(page, 7, page.keyboard.press('End'))
@@ -271,9 +290,7 @@ async function tour(viewport) {
 }
 
 async function mobileResize() {
-  const page = await open('#summit', {
-    viewport: { width: 393, height: 659 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce'
-  }, () => {
+  const page = await openStop(7, { ...stillView(393, 659), ...touchScreen }, () => {
     // WebKit can clamp the scroll position two frames before delivering
     // its resize event. Install this listener before the trail starts.
     window.addEventListener('resize', event => {
@@ -284,17 +301,16 @@ async function mobileResize() {
       requestAnimationFrame(() => requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))))
     }, { capture: true })
   })
-  await at(page, 7)
   // A direct evening visit can leave the daytime paintings unloaded.
-  assert.ok(!(await resources(page)).some(url => /\/(?:spires|sun|cloud|cumulus)-/.test(url)))
+  ok(!(await resources(page)).some(url => /\/(?:spires|sun|cloud|cumulus)-/.test(url)))
   // The last stop exposes scroll clamping when the browser toolbar retracts.
   for (const [width, height] of [[393, 569], [393, 659], [734, 343], [393, 852], [320, 568]]) {
-    await page.setViewportSize({ width, height })
+    await resize(page, width, height)
     await page.waitForFunction(() => document.querySelector('.steps').offsetHeight === 8 * innerHeight)
     await at(page, 7)
-    assert.equal(await page.locator('#summit').evaluate(el => getComputedStyle(el).opacity), '1')
-    assert.equal(await page.locator('.advance span').textContent(), 'Back to trailhead')
-    assert.equal(new URL(page.url()).hash, '#summit')
+    equal(await opacity(page, '#summit'), '1')
+    equal(await text(page, '.advance span'), 'Back to trailhead')
+    equal(pageURL(page).hash, '#summit')
   }
   await at(page, 0, page.tap('.advance'))
   await page.waitForFunction(() => [...document.querySelectorAll('.sun img, .cloud, .spires img')]
@@ -306,13 +322,13 @@ async function mobileResize() {
   // Simulate a landscape display with rounded corners and a home indicator.
   await page.addStyleTag({ content: ':root { --safe-left: 59px; --safe-right: 59px; --safe-bottom: 21px }' })
   for (const [width, height] of [[568, 320], [844, 390]]) {
-    await page.setViewportSize({ width, height })
+    await resize(page, width, height)
     for (const stop of [4, 7]) {
       await jump(stop)
       const button = await page.locator('.advance').boundingBox()
       const hiker = await page.locator('.hiker').boundingBox()
-      assert.ok(hiker.x + hiker.width + 8 <= button.x || hiker.y + hiker.height + 8 <= button.y)
-      assert.ok(button.x + button.width <= width - 59 && button.y + button.height <= height - 21)
+      ok(hiker.x + hiker.width + 8 <= button.x || hiker.y + hiker.height + 8 <= button.y)
+      ok(button.x + button.width <= width - 59 && button.y + button.height <= height - 21)
     }
     await at(page, 0, page.tap('.advance'))
   }
@@ -320,9 +336,7 @@ async function mobileResize() {
 }
 
 async function swipes() {
-  const page = await open('#td', {
-    viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce'
-  })
+  const page = await open('#td', { ...stillView(568, 320), ...touchScreen })
   const client = await page.context().newCDPSession(page)
   async function swipe(x, y, dx, dy, cancel = false, hold = 0) {
     const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
@@ -334,33 +348,27 @@ async function swipes() {
   await at(page, 4)
   // A horizontal swipe can drift by more than the vertical step threshold.
   for (const [dx, dy, cancel] of [[-180, -45], [-180, 45], [0, -110, true], [15, -90]]) {
-    await swipe(410, 165, dx, dy, cancel)
-    await at(page, cancel || Math.abs(dx) > Math.abs(dy) ? 4 : 5)
+    await at(page, cancel || Math.abs(dx) > Math.abs(dy) ? 4 : 5, swipe(410, 165, dx, dy, cancel))
   }
   await page.setViewportSize(phone)
   await at(page, 0, page.keyboard.press('Home'))
-  assert.equal(await page.locator('.advance span').textContent(), 'To North Texas')
-  assert.equal(await page.locator('.advance').getAttribute('aria-label'), 'To North Texas')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.waitForSelector('html:not(.still)')
+  equal(await text(page, '.advance span'), 'To North Texas')
+  equal(await page.locator('.advance').getAttribute('aria-label'), 'To North Texas')
+  await setMotion(page, 'no-preference', 'html:not(.still)')
   // A short second flick in the first half of the leg should finish it,
   // without rounding back to the trailhead or stacking a second stop.
   await swipe(170, 620, 0, -200, false, 60)
   await page.waitForTimeout(380)
-  await swipe(170, 620, 0, -60, false, 60)
-  await at(page, 1)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.waitForSelector('html.still')
+  await at(page, 1, swipe(170, 620, 0, -60, false, 60))
+  await setMotion(page, 'reduce', 'html.still')
   await at(page, 2, page.tap('.advance'))
   await page.close()
 }
 
 async function wheel() {
-  const page = await open('#td', { viewport: { width: 1080, height: 768 } })
-  await at(page, 4)
+  const page = await openStop(4, { viewport: { width: 1080, height: 768 } })
   for (const reducedMotion of ['no-preference', 'reduce']) {
-    await page.emulateMedia({ reducedMotion })
-    await page.waitForSelector(reducedMotion === 'reduce' ? 'html.still' : 'html:not(.still)')
+    await setMotion(page, reducedMotion, reducedMotion === 'reduce' ? 'html.still' : 'html:not(.still)')
     async function finish(index) {
       if (reducedMotion === 'no-preference') {
         await page.waitForSelector('.walking')
@@ -381,159 +389,150 @@ async function wheel() {
 }
 
 async function mapReturn() {
-  const page = await open('#td', stillPhone)
-  await at(page, 4)
+  const page = await openStop(4)
   await page.click('.map-button')
-  assert.equal(await page.locator('.motion-status').isVisible(), true)
-  assert.equal(await page.getByRole('button', { name: 'Motion', exact: true }).isDisabled(), true)
+  equal(await page.locator('.motion-status').isVisible(), true)
+  equal(await page.getByRole('button', { name: 'Motion', exact: true }).isDisabled(), true)
   await page.click('.switch-map')
   await page.hover('#stops [href="#before-foster"] .plot')
-  assert.equal(await page.locator('.map-current').textContent(), '02 · North Texas')
+  equal(await text(page, '.map-current'), '02 · North Texas')
   await page.hover('#stops [href="#hobbies"] .stamp')
-  assert.equal(await page.locator('.map-current').textContent(), '07 · Coffee')
+  equal(await text(page, '.map-current'), '07 · Coffee')
   await checkLettering(page, '.map-current', 'Caveat')
   await page.keyboard.press('Tab')
   await page.focus('#stops [href="#travel"]')
   await page.hover('#stops [href="#before-foster"] .plot')
-  assert.equal(await page.locator('.map-current').textContent(), '06 · Travel')
+  equal(await text(page, '.map-current'), '06 · Travel')
   // In landscape only the list is available. Leave the hidden live
   // region alone and show the newly focused stop on rotating back.
-  await page.setViewportSize({ width: 844, height: 390 })
+  await resize(page, 844, 390)
   await page.locator('.switch-map').waitFor({ state: 'hidden' })
   await page.focus('#stops [href="#hobbies"]')
-  assert.equal(await page.locator('.map-current').textContent(), '06 · Travel')
+  equal(await text(page, '.map-current'), '06 · Travel')
   // The short portrait map places its pins closer together.
-  await page.setViewportSize({ width: 320, height: 568 })
+  await resize(page, 320, 568)
   await page.waitForFunction(() => document.querySelector('.map-current').textContent === '07 · Coffee')
   await at(page, 3, page.click('#stops [href="#quantum"] .plot'))
   await at(page, 4, page.click('.advance'))
   await page.waitForURL('**/#td')
-  await at(page, 3, page.goBack())
-  assert.equal(new URL(page.url()).hash, '#quantum')
-  await at(page, 4, page.goForward())
-  assert.equal(new URL(page.url()).hash, '#td')
+  await at(page, 3, page.goBack(), '#quantum')
+  await at(page, 4, page.goForward(), '#td')
   // At 400% zoom, scrolling to the last link should move only the list.
-  await page.setViewportSize({ width: 320, height: 256 })
+  await resize(page, 320, 256)
   await page.click('.map-button')
   await page.focus('#stops [href="#summit"]')
   await page.waitForFunction(() => document.querySelector('#stops').scrollTop > 0)
-  assert.equal(await page.locator('#map').evaluate(map => map.scrollHeight - map.clientHeight), 0)
-  assert.ok((await page.locator('.close').boundingBox()).y >= 0)
+  equal(await page.locator('#map').evaluate(map => map.scrollHeight - map.clientHeight), 0)
+  ok((await page.locator('.close').boundingBox()).y >= 0)
   // Switching to a scrolling sheet must not push the focused stop out of view.
-  await page.setViewportSize({ width: 320, height: 230 })
+  await resize(page, 320, 230)
   await page.waitForFunction(() => {
     const link = document.activeElement
     const rect = link.getBoundingClientRect()
     return link.hash === '#summit' && link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
   })
   await at(page, 4, page.keyboard.press('Escape'))
-  await page.setViewportSize({ width: 640, height: 320 })
+  await resize(page, 640, 320)
   await at(page, 7, page.keyboard.press('End'))
   await page.focus('#summit .profile')
-  await page.setViewportSize({ width: 320, height: 256 })
+  await resize(page, 320, 256)
   await page.waitForFunction(() => document.activeElement.matches('.tools .profile'))
   await page.close()
 }
 
 async function navigation() {
-  const page = await open('#td', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
-  await at(page, 4)
+  const page = await openStop(4, stillView(1440, 900))
   await at(page, 6, page.click('.route a[href="#hobbies"]'))
   await at(page, 6, page.setViewportSize(phone))
   await at(page, 4, page.goBack())
   await at(page, 6, page.goForward())
   await at(page, 6, page.reload({ waitUntil: 'networkidle' }))
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.click('.tools .skip')
+  await page.waitForURL(url => url.search === '?view=story' && url.hash === '#hobbies')
+  ok((await text(page, '#hobbies p')).includes('barista for three years'))
+  await at(page, 6, page.click('.resume'), '#hobbies')
+  await setMotion(page, 'no-preference')
   await page.click('.advance')
   await page.waitForSelector('.walking')
-  assert.equal(await page.locator('.advance span').textContent(), 'Skip walk')
+  equal(await text(page, '.advance span'), 'Skip walk')
   await page.click('.map-button')
   const stopped = await page.evaluate(() => scrollY)
   await page.waitForTimeout(250)
-  assert.equal(await page.evaluate(() => scrollY), stopped)
+  equal(await page.evaluate(() => scrollY), stopped)
   await page.keyboard.press('Escape')
   await page.waitForFunction(y => scrollY > y, stopped)
-  await at(page, 7, page.emulateMedia({ reducedMotion: 'reduce' }))
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await at(page, 7, setMotion(page, 'reduce'))
+  await setMotion(page, 'no-preference')
   await at(page, 0, page.click('.advance'))
   await page.keyboard.press('ArrowDown')
   await page.waitForSelector('.walking')
   await page.keyboard.press('ArrowDown')
-  await page.waitForFunction(() => !document.querySelector('#before-foster').inert &&
-    !document.querySelector('.walking'), null, { timeout: 3000 })
-  await at(page, 1)
+  await at(page, 1, page.waitForFunction(() => !document.querySelector('#before-foster').inert &&
+    !document.querySelector('.walking'), null, { timeout: 1800 }))
   await page.click('.map-button')
-  assert.equal(await page.locator('audio, video, .audio').count(), 0)
+  equal(await page.locator('audio, video, .audio').count(), 0)
   await page.click('.motion')
-  assert.equal(await page.locator('.motion').getAttribute('aria-pressed'), 'false')
+  equal(await page.locator('.motion').getAttribute('aria-pressed'), 'false')
   await page.keyboard.press('Escape')
   await at(page, 2, page.click('.advance'))
   await page.click('.map-button')
   await page.click('.read-story')
   await page.waitForSelector('.resume')
-  assert.equal(await page.locator('.journal section:visible').count(), 8)
+  equal(await visibleSections(page).count(), 8)
   await page.close()
 }
 
 async function shortcuts() {
   // Back to trailhead is a shortcut. A direct Summit visit should not
   // download the lake, railway or camp while the camera returns.
-  const summit = await open('#summit', { viewport: phone, reducedMotion: 'no-preference' })
-  await at(summit, 7)
+  const summit = await openStop(7, { viewport: phone, reducedMotion: 'no-preference' })
   const downloads = []
   summit.on('request', request => downloads.push(new URL(request.url()).pathname))
-  await summit.getByRole('button', { name: 'Back to trailhead' }).click()
-  await at(summit, 0)
+  await at(summit, 0, summit.getByRole('button', { name: 'Back to trailhead' }).click())
   await summit.waitForURL('**/#trailhead')
-  assert.deepEqual(downloads.filter(file => /\/(?:latte|coffee|camp|lake|overlook|railway-model|quantum)-[\w-]+\.js$/.test(file)), [])
+  deepEqual(downloads.filter(file => /\/(?:latte|coffee|camp|lake|railway-model|quantum)-[\w-]+\.js$/.test(file)), [])
   await at(summit, 7, summit.goBack())
   await at(summit, 0, summit.goForward())
   await summit.close()
 
-  const page = await open('#td', { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
-  await at(page, 4)
+  const page = await openStop(4, stillView(1280, 800))
   // Two steps in the same task leave a throttled history write pending.
-  await page.evaluate(() => {
+  await at(page, 3, page.evaluate(() => {
     for (let i = 0; i < 2; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     document.querySelector('.route [href="#quantum"]').click()
-  })
-  await at(page, 3)
-  assert.equal(new URL(page.url()).hash, '#quantum')
-  await at(page, 6, page.goBack())
-  assert.equal(new URL(page.url()).hash, '#hobbies')
+  }), '#quantum')
+  await at(page, 6, page.goBack(), '#hobbies')
   await at(page, 0, page.keyboard.press('Home'))
   await page.click('.map-button')
   await page.locator('#stops a').last().focus()
-  await page.setViewportSize({ width: 390, height: 430 })
+  await resize(page, 390, 430)
   await page.waitForFunction(() => {
     const list = document.querySelector('#stops').getBoundingClientRect()
     const link = document.activeElement.getBoundingClientRect()
     return document.activeElement.hash === '#summit' && link.top >= list.top - 1 && link.bottom <= list.bottom + 1
   })
-  assert.equal(await page.locator('#map').evaluate(dialog =>
+  equal(await page.locator('#map').evaluate(dialog =>
     document.getElementById(dialog.getAttribute('aria-describedby'))?.textContent), 'North Texas to San Francisco')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.waitForSelector('.motion:enabled')
+  await setMotion(page, 'no-preference', '.motion:enabled')
   await page.focus('.motion')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.waitForSelector('.motion:disabled')
-  assert.equal(await page.evaluate(() => document.activeElement.matches('.close')), true)
+  await setMotion(page, 'reduce', '.motion:disabled')
+  equal(await page.evaluate(() => document.activeElement.matches('.close')), true)
   await page.close()
 }
 
 async function zoom() {
-  const page = await open('#td', { viewport: phone, isMobile: true, hasTouch: true })
+  const page = await open('#td', { viewport: phone, ...touchScreen })
   const client = await page.context().newCDPSession(page)
   for (const reducedMotion of ['no-preference', 'reduce']) {
     await at(page, 4)
-    await page.emulateMedia({ reducedMotion })
+    await setMotion(page, reducedMotion)
     await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 })
     await page.waitForSelector('html.magnified')
     await page.evaluate(() => scrollTo(0, 4.5 * innerHeight))
     await page.waitForTimeout(300)
-    assert.equal(await page.locator('.journal section:visible').getAttribute('id'), 'td')
-    assert.equal(await page.locator('#td').evaluate(e => getComputedStyle(e).opacity), '1')
-    assert.equal(new URL(page.url()).hash, '#td')
+    equal(await visibleSections(page).getAttribute('id'), 'td')
+    equal(await opacity(page, '#td'), '1')
+    equal(pageURL(page).hash, '#td')
     await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
     await at(page, 4)
   }
@@ -541,7 +540,7 @@ async function zoom() {
 }
 
 async function animatedStop(index, viewport) {
-  const page = await open('#' + ids[index], { viewport, reducedMotion: 'no-preference' }, () => {
+  const page = await openStop(index, { viewport, reducedMotion: 'no-preference' }, () => {
     const gl = WebGL2RenderingContext.prototype
     const clear = gl.clear
     window.paintCount = 0
@@ -550,7 +549,6 @@ async function animatedStop(index, viewport) {
       return clear.call(this, mask)
     }
   })
-  await at(page, index)
   const frames = () => page.evaluate(() => window.paintCount)
   const inMotion = async (minimum = 3) => page.waitForFunction(n => window.paintCount >= n, (await frames()) + minimum)
   async function paused(settle = 150, sample = 240) {
@@ -558,14 +556,14 @@ async function animatedStop(index, viewport) {
     await page.waitForTimeout(settle)
     const before = await frames()
     await page.waitForTimeout(sample)
-    assert.equal(await frames(), before)
+    equal(await frames(), before)
   }
   return { page, inMotion, paused }
 }
 
 async function railway() {
   const { page, inMotion, paused } = await animatedStop(4, { width: 1280, height: 800 })
-  assert.equal((await resources(page)).filter(name => name.includes('railway-model')).length, 1)
+  equal((await resources(page)).filter(name => name.includes('railway-model')).length, 1)
   await inMotion()
   // The locomotive is visible on arrival. It should use the trail's own
   // display frames, with neither a fixed-rate timer nor a second draw loop.
@@ -581,7 +579,7 @@ async function railway() {
     }
     return counts
   })
-  assert.ok(cadence.every(n => n <= 1) && cadence.filter(Boolean).length >= 17,
+  ok(cadence.every(n => n <= 1) && cadence.filter(Boolean).length >= 17,
     'Expected one visible train redraw per browser frame, got ' + cadence.join(', '))
   // A moving train at a stationary camera should leave the chapter UI
   // and distant scenery alone. Count actual DOM writes, independent of FPS.
@@ -599,23 +597,22 @@ async function railway() {
     }
   })
   await inMotion()
-  assert.deepEqual(await readChanges.evaluate(read => read()), [])
+  deepEqual(await readChanges.evaluate(read => read()), [])
   await readChanges.dispose()
   await page.click('.map-button')
   await paused()
   await page.keyboard.press('Escape')
   await inMotion()
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await setMotion(page, 'reduce')
   await paused()
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await setMotion(page, 'no-preference')
   await inMotion()
   await page.close()
 }
 
 async function recovery() {
   // With workers blocked, import the same terrain module on the main thread.
-  const fallback = await open('#td', stillPhone, () => { window.Worker = undefined })
-  await at(fallback, 4)
+  const fallback = await openStop(4, stillPhone, () => { window.Worker = undefined })
   await fallback.close()
 
   // Simulate a single failed draw. A queued frame must never take back
@@ -629,19 +626,18 @@ async function recovery() {
         throw new Error('Simulated drawing error')
       }
     }
-    const page = await open('#td', stillPhone, initial ? failDraw : null)
+    const page = initial ? await open('#td', stillPhone, failDraw) : await openStop(4)
     if (!initial) {
-      await at(page, 4)
       await page.evaluate(failDraw)
-      await page.setViewportSize({ width: 380, height: 790 })
+      await resize(page, 380, 790)
     }
     await page.waitForSelector('html:not(.trail)')
-    await page.setViewportSize({ width: 390, height: 800 })
+    await resize(page, 390, 800)
     await page.waitForTimeout(250)
-    assert.equal(await page.locator('.journal section:visible:not([inert])').count(), 8)
-    assert.equal(await page.locator('.journal h2[aria-level]').count(), 0)
-    assert.equal(await page.locator('.about').evaluate(el => el.hash), '#td')
-    assert.ok(await page.evaluate(() => {
+    equal(await readableSections(page).count(), 8)
+    equal(await page.locator('.journal h2[aria-level]').count(), 0)
+    equal(await linkHash(page, '.about'), '#td')
+    ok(await page.evaluate(() => {
       const events = [new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }),
         new WheelEvent('wheel', { deltaY: 120, cancelable: true })]
       return events.every(event => window.dispatchEvent(event))
@@ -651,8 +647,7 @@ async function recovery() {
 }
 
 async function restoreContext() {
-  const page = await open('#td', { viewport: { width: 1140, height: 768 }, reducedMotion: 'reduce' })
-  await at(page, 4)
+  const page = await openStop(4, stillView(1140, 768))
   const available = await page.evaluate(() => {
     const gl = document.querySelector('canvas.terrain').getContext('webgl2')
     if (!gl.getExtension('WEBGL_lose_context')) return false
@@ -676,20 +671,18 @@ async function restoreContext() {
     return true
   })
   if (available) {
-    for (const fail of [false, true]) {
+    async function restore(fail) {
       await page.evaluate(fail => window.lose(fail), fail)
       await page.waitForSelector('html.interrupted .skip:visible')
       await page.evaluate(() => window.restore())
-      if (fail) {
-        await page.waitForSelector('html:not(.trail)')
-        assert.equal(await page.locator('.journal section:visible:not([inert])').count(), 8)
-        assert.equal(await page.locator('.about').evaluate(el => el.hash), '#td')
-      } else {
-        await page.waitForFunction(() => window.redrawn)
-        await at(page, 4)
-        assert.equal(await page.locator('canvas.terrain').evaluate(e => e.getContext('webgl2').getError()), 0)
-      }
     }
+    await restore(false)
+    await at(page, 4, page.waitForFunction(() => window.redrawn))
+    equal(await page.locator('canvas.terrain').evaluate(e => e.getContext('webgl2').getError()), 0)
+    await restore(true)
+    await page.waitForSelector('html:not(.trail)')
+    equal(await readableSections(page).count(), 8)
+    equal(await linkHash(page, '.about'), '#td')
   } else console.log('Skipped context restoration. WEBGL_lose_context is unavailable.')
   await page.close()
 }
@@ -697,27 +690,27 @@ async function restoreContext() {
 async function replacementLinks() {
   for (const [alias, index] of [['#overlook', 1], ['#ideas', 6]]) {
     const hash = '#' + ids[index]
-    const page = await open(alias, stillPhone)
+    const page = await open(alias)
     await at(page, index)
-    assert.equal(new URL(page.url()).hash, hash)
-    assert.equal(await page.locator('.read-story').evaluate(link => link.hash), hash)
+    equal(pageURL(page).hash, hash)
+    equal(await linkHash(page, '.read-story'), hash)
 
     // Bookmarks to the article should also resume at the new stop.
     await page.goto(new URL('?view=story' + alias, base).href)
     await page.waitForSelector('.resume')
-    const chapters = page.locator('.journal section:visible:not([inert])')
-    assert.deepEqual(await chapters.evaluateAll(nodes => nodes.map(node => node.id)), ids)
+    const chapters = readableSections(page)
+    deepEqual(await sectionIds(chapters), ids)
     const heading = await chapters.nth(index).locator('h2').boundingBox()
-    assert.ok(heading.y >= 0 && heading.y + heading.height <= page.viewportSize().height,
+    ok(heading.y >= 0 && heading.y + heading.height <= page.viewportSize().height,
       alias + ' should bring the replacement heading into view')
-    assert.equal(await page.locator('.about').evaluate(link => link.hash), hash)
-    assert.equal(await page.locator('.resume').evaluate(link => link.hash), hash)
+    equal(await linkHash(page, '.about'), hash)
+    equal(await linkHash(page, '.resume'), hash)
     // A legacy link targets the note. At the bottom of a short page it
     // should remain the return point, even when the sticky header wraps.
-    await page.setViewportSize({ width: 320, height: 430 })
+    await resize(page, 320, 430)
     await page.locator(alias).evaluate(el => el.scrollIntoView())
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    assert.equal(await page.locator('.about').evaluate(link => link.hash), hash)
+    equal(await linkHash(page, '.about'), hash)
     await page.addStyleTag({
       content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }'
     })
@@ -727,10 +720,9 @@ async function replacementLinks() {
     })
     await page.locator(alias).evaluate(el => el.scrollIntoView())
     const header = await page.locator('header').boundingBox()
-    assert.ok((await page.locator(alias).boundingBox()).y >= header.y + header.height - 1)
-    assert.equal(await page.locator('.resume').evaluate(link => link.hash), hash)
-    await at(page, index, page.click('.resume'))
-    assert.equal(new URL(page.url()).hash, hash)
+    ok((await page.locator(alias).boundingBox()).y >= header.y + header.height - 1)
+    equal(await linkHash(page, '.resume'), hash)
+    await at(page, index, page.click('.resume'), hash)
     await page.close()
   }
 }
@@ -740,38 +732,41 @@ async function reading() {
     const page = await open(mode === 'story' ? '?view=story#td' : '#td', {
       viewport: phone, javaScriptEnabled: mode !== 'noJS'
     }, mode === 'noGL' ? () => { HTMLCanvasElement.prototype.getContext = () => null } : null)
-    assert.deepEqual(await page.locator('.journal section:visible').evaluateAll(nodes => nodes.map(node => node.id)), ids)
+    deepEqual(await sectionIds(visibleSections(page)), ids)
     if (mode === 'story') {
       await checkLettering(page, '.journal :is(h1,h2)', 'Caprasimo')
       await checkLettering(page, '.journal .note', 'Caveat')
     }
-    assert.equal(await page.locator('canvas:visible').count(), 0)
-    assert.equal(await page.locator('.map-button:visible').count(), 0)
+    equal(await page.locator('canvas:visible').count(), 0)
+    equal(await page.locator('.map-button:visible').count(), 0)
     const links = await page.locator('.profile:visible').evaluateAll(nodes => nodes.map(node => node.href))
-    assert.equal(links.length, 2)
-    assert.equal(links[0], links[1])
-    assert.equal(new URL(links[0]).hostname, 'www.linkedin.com')
-    assert.ok(!(await resources(page)).some(url => /three-|landmark-|terrain\.worker/.test(url)))
+    equal(links.length, 2)
+    equal(links[0], links[1])
+    equal(new URL(links[0]).hostname, 'www.linkedin.com')
+    // Chromium can record a zero-byte timing entry for a disabled script.
+    const scripts = (await page.requests()).filter(r => r.resourceType() === 'script').map(r => r.url())
+    const entry = await page.locator('script[src]').evaluate(script => script.src)
+    deepEqual(scripts, mode === 'noJS' ? [] : [entry])
     const about = page.getByRole('link', { name: 'About', exact: true })
-    assert.equal(await about.evaluate(el => el.hash), '#td')
-    if (mode === 'story') assert.equal(await page.locator('.resume').evaluate(el => el.hash), '#td')
+    equal(await about.evaluate(el => el.hash), '#td')
+    if (mode === 'story') equal(await linkHash(page, '.resume'), '#td')
     await about.click()
     const back = page.locator('.back:visible')
-    assert.equal(await back.evaluate(el => el.hash), '#td')
-    assert.equal(await back.evaluate(el => el.search), '?view=story')
+    equal(await back.evaluate(el => el.hash), '#td')
+    equal(await back.evaluate(el => el.search), '?view=story')
     await back.click()
     await page.waitForURL(url => url.search === '?view=story' && url.hash === '#td')
-    assert.equal(await page.locator('.journal section:visible').count(), 8)
+    equal(await visibleSections(page).count(), 8)
     if (mode !== 'noJS') {
       await page.waitForSelector('.resume')
-      assert.equal(await page.locator('.resume').evaluate(el => el.hash), '#td')
+      equal(await linkHash(page, '.resume'), '#td')
       if (mode === 'story') {
         // Moving back up the story should update both return links even
         // while the original heading is visible farther down the page.
         await page.locator('#quantum').evaluate(el => el.scrollIntoView())
         await page.waitForFunction(() => document.querySelector('.resume').hash === '#quantum')
-        assert.equal(await page.locator('.about').evaluate(el => el.hash), '#quantum')
-        assert.equal(new URL(page.url()).hash, '#td')
+        equal(await linkHash(page, '.about'), '#quantum')
+        equal(pageURL(page).hash, '#td')
         await at(page, 3, page.click('.resume'))
       }
     }
@@ -787,36 +782,26 @@ try {
   }
   await mobileResize()
   console.log('Passed responsive resizing and all eight stops at 320 × 568')
-  await swipes()
-  await wheel()
-  await mapReturn()
-  await navigation()
-  await shortcuts()
-  await zoom()
-  await railway()
-  await droppedRailway()
-  await droppedScenery()
-  await eveningLandscapes()
-  await recovery()
-  await restoreContext()
-  await replacementLinks()
-  await reading()
+  for (const check of [
+    swipes, wheel, mapReturn, navigation, shortcuts, zoom,
+    railway, droppedRailway, droppedScenery, eveningLandscapes,
+    recovery, restoreContext, replacementLinks, reading
+  ]) await check()
   // The fire and latte steam share one animation loop. Switching to
   // reduced motion should let the terrain canvas settle.
   const { page: moving, inMotion, paused } = await animatedStop(6, phone)
   await inMotion(5)
-  assert.equal(await moving.locator('.stage canvas').count(), 1)
-  await moving.emulateMedia({ reducedMotion: 'reduce' })
-  await moving.waitForSelector('html.still')
+  equal(await moving.locator('.stage canvas').count(), 1)
+  await setMotion(moving, 'reduce', 'html.still')
   await paused(220, 220)
   await moving.close()
-  const profile = await open('#td', stillPhone)
+  const profile = await open('#td')
   await profile.click('.about')
   await profile.waitForURL(url => url.pathname.endsWith('/about.html') && url.hash === '#td')
-  assert.equal(await profile.locator('canvas').count(), 0)
+  equal(await profile.locator('canvas').count(), 0)
   await at(profile, 4, profile.click('.back'))
   await profile.close()
-  assert.deepEqual(errors, [])
+  deepEqual(errors, [])
   console.log('Passed navigation, zoom, resizing, reading modes, silent playback checks, railway motion and WebGL recovery.')
 } finally {
   await browser.close()

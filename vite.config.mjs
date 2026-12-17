@@ -12,36 +12,43 @@ function siteOrigin(value) {
 }
 
 const site = process.env.SITE_URL
-const origin = siteOrigin(site)
+const origin = siteOrigin(site) || ''
+
+// Keep the card text in sync with each page, even when scripts are disabled.
+function socialTags(html, { path }) {
+  const title = html.match(/<title>([^<]+)<\/title>/)?.[1]
+  const description = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)?.[1]
+  if (!title || !description) throw new Error(`Missing title or description for ${path}`)
+  const url = origin + (path.endsWith('/about.html') ? '/about.html' : '/')
+  const shared = {
+    title, description, image: origin + '/lucas-daniel.jpg',
+    'image:alt': 'Lucas Daniel’s illustrated trail from North Texas to San Francisco'
+  }
+  const tags = []
+  function add(attribute, prefix, fields) {
+    for (const [key, value] of Object.entries(fields)) {
+      tags.push(`<meta ${attribute}="${prefix}:${key}" content="${value.replaceAll('"', '&quot;')}">`)
+    }
+  }
+  if (origin) tags.push(`<link rel="canonical" href="${url}">`, `<meta property="og:url" content="${url}">`)
+  add('property', 'og', { type: 'profile', site_name: 'Lucas Daniel', ...shared,
+    'image:type': 'image/jpeg', 'image:width': '1200', 'image:height': '630' })
+  add('name', 'twitter', { card: 'summary_large_image', ...shared })
+  // Keep the charset first and the Open Graph tags within the first 2 KiB.
+  return html.replace('<title>', () => tags.join('\n  ') + '\n  <title>')
+}
 
 export default defineConfig({
   plugins: [{
-    name: 'social-urls',
-    apply(_, { mode }) {
+    name: 'social-cards',
+    config(_, { mode }) {
       const hosted = mode === 'hosted'
-      if (!hosted && !site) return false
-      if (!origin || (hosted && !origin.startsWith('https://'))) {
+      if (hosted ? !origin.startsWith('https://') : site && !origin) {
         const scheme = hosted ? 'HTTPS' : 'HTTP or HTTPS'
         throw new Error(`Set SITE_URL to an ${scheme} origin without credentials, path, query or fragment.`)
       }
-      return true
     },
-    transformIndexHtml(html, context) {
-      const url = origin + (context.path.endsWith('/about.html') ? '/about.html' : '/')
-      for (const key of ['og:image', 'twitter:image']) {
-        const source = `"${key}" content="/lucas-daniel.jpg"`
-        if (!html.includes(source)) throw new Error(`Missing local ${key} in ${context.path}`)
-        html = html.replace(source, `"${key}" content="${origin}/lucas-daniel.jpg"`)
-      }
-      // Vite prepends these tags so clients can see them in a partial response.
-      return {
-        html,
-        tags: [
-          { tag: 'link', attrs: { rel: 'canonical', href: url } },
-          { tag: 'meta', attrs: { property: 'og:url', content: url } }
-        ]
-      }
-    }
+    transformIndexHtml: socialTags
   }],
   // Bundle the source modules so unused Three.js classes can drop out.
   resolve: {
@@ -55,15 +62,6 @@ export default defineConfig({
   },
   build: {
     license: { fileName: 'licenses/dependencies.md' },
-    rolldownOptions: {
-      input: ['index.html', 'about.html'],
-      output: {
-        codeSplitting: {
-          groups: [
-            { name: 'three-core', test: /[\\/]three[\\/]src[\\/]/ }
-          ]
-        }
-      }
-    }
+    rolldownOptions: { input: ['index.html', 'about.html'] }
   }
 })

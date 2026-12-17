@@ -1,18 +1,17 @@
-import { Group } from 'three'
-import { animated, between, circle, craft, revolve } from './craft.js'
-import { smooth, TAU } from '../route.js'
+import { adjacent, animated, between, circle, craft, facet, group, models, revolve, sides, strip, TAU } from './craft.js'
+import { smoothBand } from '../route.js'
+
+const { cos, sin } = Math
 
 // Work in each drawing's original units, measuring up from the soil line.
 // Only the moving parts need separate objects, with their own local pivots.
 function model(width, height, ...parts) {
-  const root = new Group()
   for (const part of parts) {
     part.position.x -= width / 2
     part.position.multiplyScalar(1 / height)
     part.scale.multiplyScalar(1 / height)
-    root.add(part)
   }
-  return root
+  return group(...parts)
 }
 
 function pivot(g, x, y, z) {
@@ -22,22 +21,22 @@ function pivot(g, x, y, z) {
   return part
 }
 
+function tilted([x, y, z], c, s) {
+  return (u, v, d = 0) => [x + c * u - s * v, y + s * u + c * v, z + d]
+}
+
 // Join successive pairs of cut edges. Single points make tapered ends.
-function strip(g, ink, rows, light = 1, top = light) {
-  for (let i = 1; i < rows.length; i++) {
-    const [a, b] = rows[i - 1], [c, d] = rows[i]
-    if (!b) g.face(ink, [a, c, d], light, top)
-    else if (!d) g.face(ink, [a, b, c], light, top)
-    else g.face(ink, [a, b, d, c], light, top)
-  }
+function ribbon(g, ink, rows, light, top) {
+  adjacent(rows, (a, b) => {
+    g.face(ink, a.length === 1 || b.length === 1 ? [...a, ...b] : facet(a, b, 0), light, top)
+  })
 }
 
 // A tapering brushstroke following a timber face. Also useful for the
 // alternating dark and sunlit sides of a split in the bark.
-function grain(g, at, ink, z, path) {
-  strip(g, ink, path.map(([x, y, w]) => w
-    ? [at(x, y, z), at(x, y + w, z)]
-    : [at(x, y, z)]))
+function brush(g, at, depth = 0, low, high) {
+  return (ink, path, z = depth) => ribbon(g, ink, path.map(([x, y, w]) =>
+    w ? [at(x, y, z), at(x, y + w, z)] : [at(x, y, z)]), low, high)
 }
 
 function signPost(g) {
@@ -45,15 +44,15 @@ function signPost(g) {
   const edge = [[-19, 21], [18, 21], [25, 16], [25, -15], [19, -21], [-18, -21], [-25, -16], [-25, 15]]
   const ring = (y, r) => edge.map(([x, z]) => post(x * r, y, z * r))
   const light = [1, 1.58, 1.25, 1.07, .86, .5, .64, .8]
-  const sides = (a, b, ink, low, high) => g.band(ink, a, b, low, high, light)
+  const band = (a, b, ink, low, high) => g.band(ink, a, b, low, high, light)
   const foot = ring(-15, 1.02), stem = ring(298, 1), cut = ring(303, .81)
-  sides(foot, stem, 0x9a542e, .6, 1.31)
-  sides(stem, cut, 0xeeb162, .85, 1.31)
+  band(foot, stem, 0x9a542e, .6, 1.31)
+  band(stem, cut, 0xeeb162, .85, 1.31)
   g.face(0xfcd588, cut)
   g.face(0x622f22, foot)
 
   // The split grain bends around a knot below the strap.
-  const line = (ink, path, d = 21.6) => grain(g, (y, x, z) => post(x, y, z), ink, d, path)
+  const line = brush(g, (y, x, z) => post(x, y, z), 21.6)
   line(0x663221, [[-6, -17], [27, -16, 3], [68, -17, 2], [93, -14, 4], [106, -15]])
   line(0xc97939, [[-3, -10], [28, -8, 3], [57, -12, 2], [88, -8, 2], [101, -7]])
   line(0xe99d4d, [[11, 3], [29, 3, 2], [55, -7, 4], [78, -3, 2], [99, 5]])
@@ -62,12 +61,13 @@ function signPost(g) {
   line(0xf0a946, [[-5, 15], [29, 14, 2], [52, 15, 2], [91, 14, 2], [104, 16]])
   line(0x8b4327, [[253, -8], [285, -13, 3], [299, -12]])
   line(0xe5a357, [[260, 5], [286, 7, 2], [298, 6]])
-  grain(g, (y, z, x) => post(x, y, z), 0x854523, 25.7, [[-8, 3], [39, 1, 4], [79, 4, 2], [110, 3]])
+  const side = brush(g, (y, z, x) => post(x, y, z), 25.7)
+  side(0x854523, [[-8, 3], [39, 1, 4], [79, 4, 2], [110, 3]])
 
-  sides(ring(98, 1.08), ring(104, 1.18), 0x1e302b, .62, 1.25)
-  sides(ring(104, 1.18), ring(153, 1.18), 0x31554c, 1.3, .49)
-  sides(ring(153, 1.18), ring(159, 1.05), 0x172c28, .9, 1)
-  sides(ring(105, 1.19), ring(107, 1.19), 0x829064, .8, 1.45)
+  band(ring(98, 1.08), ring(104, 1.18), 0x1e302b, .62, 1.25)
+  band(ring(104, 1.18), ring(153, 1.18), 0x31554c, 1.3, .49)
+  band(ring(153, 1.18), ring(159, 1.05), 0x172c28, .9, 1)
+  band(ring(105, 1.19), ring(107, 1.19), 0x829064, .8, 1.45)
   g.turn('z', 212.7, 122, 1, [
     [0, 13], [3, 12, 0x192625], [4, 9, 0x63381f], [7, 9, 0xc37b24],
     [10, 6, 0xffbe48], [10, 0, 0xffdf81]
@@ -83,27 +83,23 @@ function trailheadLetters(g, at) {
       const dx = (a - c) * spread, rise = (b - d) * spread
       return [at(x + a + dx, y + b + rise + dy, z), at(x + c - dx, y + d - rise + dy, z)]
     })
-    const face = layers(36, 0, 0)
-    const rim = layers(34.7, -.6, .052)
-    const shadow = layers(31.5, -2.2, .15)
+    const face = layers(36, 0, 0), rim = layers(34.7, -.6, .052), shadow = layers(31.5, -2.2, .15)
     if (loop) for (const layer of [face, rim, shadow]) layer.push(layer[0])
-    strip(g, 0xfff2d2, face)
+    ribbon(g, 0xfff2d2, face)
     for (const i of [0, 1]) {
-      strip(g, 0xe6b966, face.map((row, k) => [row[i], rim[k][i]]))
-      strip(g, 0x522419, rim.map((row, k) => [row[i], shadow[k][i]]))
+      ribbon(g, 0xe6b966, face.map((row, k) => [row[i], rim[k][i]]))
+      ribbon(g, 0x522419, rim.map((row, k) => [row[i], shadow[k][i]]))
     }
     if (loop) return
     for (const k of [0, face.length - 1]) {
-      strip(g, 0xeabe76, [face[k], rim[k]])
-      strip(g, 0x522419, [rim[k], shadow[k]])
+      ribbon(g, 0xeabe76, [face[k], rim[k]])
+      ribbon(g, 0x522419, [rim[k], shadow[k]])
     }
   }
   // T, r
   letter(44, -22, [[1, 46, 2, 57], [13, 47, 14, 59], [26, 47, 25, 59], [38, 46, 37, 58]])
   letter(44, -22, [[13, 47, 26, 47], [14, 22, 25, 22], [13, 0, 25, 1]])
-  letter(85, -23, [
-    [0, 0, 11, 1], [.3, 24, 10.5, 23], [0, 41, 10.5, 42]
-  ])
+  letter(85, -23, [[0, 0, 11, 1], [.3, 24, 10.5, 23], [0, 41, 10.5, 42]])
   letter(85, -23, [[10.5, 23, 10.5, 35], [14, 28, 15, 40], [19, 31, 22, 43], [23, 30, 23, 42]])
   const bowl = (x, y, h) => letter(x, y, [
     [31, 1, 21, 12], [22, .2, 21, 10.7], [20.7, 3.9, 20.5, 10.2], [16, .5, 16.2, 9.2],
@@ -155,10 +151,9 @@ function arrow(g) {
   const bevel = [0xe79945, 0x9f5729, 0xe9a047, 0x8f4725, 0x60291b, 0x7a361e,
     0xa15628, 0x7f3922, 0xbc692e, 0x592416, 0x71301c, 0xb05d29]
   for (let i = 0; i < edge.length; i++) {
-    const j = (i + 1) % edge.length
-    g.face(bevel[i], [back[i], back[j], edge[j], edge[i]], .59, .96)
-    g.face(bevel[i], [edge[i], edge[j], lip[j], lip[i]], .98, 1.64)
-    g.face(bevel[i], [lip[i], lip[j], inner[j], inner[i]], 1.17, .59)
+    g.face(bevel[i], facet(back, edge, i), .59, .96)
+    g.face(bevel[i], facet(edge, lip, i), .98, 1.64)
+    g.face(bevel[i], facet(lip, inner, i), 1.17, .59)
   }
   const board = ring => [ring[0], ring[1], ...ring.slice(5)]
   g.band(0x713920, board(back), at(178, 0, -4))
@@ -169,14 +164,14 @@ function arrow(g) {
   g.face(0x8f4421, [inner[4], inner[3], crease], .69, 1.17)
   g.face(0xe49a4a, [crease, inner[3], at(349, 6, 36)])
   g.face(0x79371c, [inner[1], inner[5], crease])
-  const tip = (x, y, d) => at(x, y, 36 + d - 5 * ((x - 345) / 64 + Math.abs(y - 1) / (y > 1 ? 55 : 58)))
-  grain(g, tip, 0xe88c35, .5, [[349, 46], [362, 32, 3], [379, 20, 2], [399, 5]])
-  grain(g, tip, 0xa9461e, .5, [[350, 37], [357, 29, 2.2], [369, 22, 1.5], [382, 12]])
-  grain(g, tip, 0xb65b26, .5, [[349, -47], [368, -29, 3], [382, -16, 2], [400, -5]])
-  grain(g, tip, 0x74311a, .5, [[351, -23], [369, -16, 2.2], [390, -4]])
+  const tip = brush(g, (x, y) => at(x, y, 36.5 - 5 * ((x - 345) / 64 + Math.abs(y - 1) / (y > 1 ? 55 : 58))))
+  tip(0xe88c35, [[349, 46], [362, 32, 3], [379, 20, 2], [399, 5]])
+  tip(0xa9461e, [[350, 37], [357, 29, 2.2], [369, 22, 1.5], [382, 12]])
+  tip(0xb65b26, [[349, -47], [368, -29, 3], [382, -16, 2], [400, -5]])
+  tip(0x74311a, [[351, -23], [369, -16, 2.2], [390, -4]])
   // Growth rings on both sides of the central knot, tapering toward
   // the split. Keep the contrast low behind the cream lettering.
-  const line = (ink, path, z = 31.38) => grain(g, at, ink, z, path)
+  const line = brush(g, at, 31.38)
   line(0xc57939, [[27, 31], [43, 41, 2], [95, 41, 3], [154, 39], [197, 42, 2], [245, 44]])
   line(0x6e311d, [[86, 32], [104, 35, 2], [136, 36, 2], [188, 32]])
   line(0xa55729, [[103, 26], [159, 23, 4], [207, 24, 4], [240, 29, 3], [284, 28, 1.5], [327, 32]])
@@ -203,23 +198,24 @@ function arrow(g) {
 // between the individual pieces of coloured paper form the wing veins.
 function swallowtail(g) {
   const brown = 0x382016, gold = 0xffbd24, light = 0xffe17d
-  const x = 96, y = 282, z = 13, roll = -.15
-  const insect = (a, b, c) => [x + a * Math.cos(roll) - b * Math.sin(roll), y + a * Math.sin(roll) + b * Math.cos(roll), z + c]
-  g.rod(brown, insect(0, -17, 0), insect(0, 9, 0), 1.4, 3.5)
-  g.oval(0x271a16, insect(0, 10, 0), [3.5, 4.4, 3.5], 7, 4)
-  const wings = [-1, 1].map(side => {
-    g.rod(brown, insect(0, 11, 0), insect(9 * side, 21, 2), .85, .48, 5)
-    g.rod(brown, insect(0, -9, 0), insect(5 * side, -21, 3), .82, .6, 5)
+  const center = [96, 282, 13], roll = -.15
+  const insect = tilted(center, cos(roll), sin(roll))
+  g.rod(brown, insect(0, -17), insect(0, 9), 1.4, 3.5)
+  g.oval(0x271a16, insect(0, 10), [3.5, 4.4, 3.5], 7, 4)
+  return sides.map(side => {
+    g.rod(brown, insect(0, 11), insect(9 * side, 21, 2), .85, .48, 5)
+    g.rod(brown, insect(0, -9), insect(5 * side, -21, 3), .82, .6, 5)
     const wing = craft()
     const pt = (u, v, d = 0) => [side * u, v, d + .13 * u]
+    const outline = (path, d) => path.map(([u, v]) => pt(u, v, d))
     const patch = (ink, path, d = .52) => {
-      wing.face(ink, path.map(([u, v]) => pt(u, v, d)), .95, 1.12)
-      wing.face(ink, path.map(([u, v]) => pt(u, v, -d)), .76, .89)
+      wing.face(ink, outline(path, d), .95, 1.12)
+      wing.face(ink, outline(path, -d), .76, .89)
     }
     const upper = [[1, 3], [14, 17], [35, 30], [48, 33], [46, 21], [39, 5], [31, -3], [12, -5], [1, -2]]
     const lower = [[1, -2], [12, -5], [31, -3], [31, -10], [24, -15], [22, -26], [18, -18], [9, -17], [4, -12]]
-    wing.band(brown, upper.map(([a, b]) => pt(a, b)), pt(15, 6))
-    wing.band(brown, lower.map(([a, b]) => pt(a, b)), pt(18, -7))
+    wing.band(brown, outline(upper), pt(15, 6))
+    wing.band(brown, outline(lower), pt(18, -7))
     patch(0xf6871f, [[3, 1], [12, 12], [16, 4]])
     patch(gold, [[14, 14], [25, 23], [20, 10], [18, 5]])
     patch(gold, [[23, 9], [29, 24], [39, 28], [33, 14]])
@@ -232,22 +228,19 @@ function swallowtail(g) {
       patch(light, [[u, v + 3], [u + 1.5, v], [u - 2, v - 2], [u - 1.5, v]], .94)
     }
     const part = wing.mesh()
-    part.position.set(x, y, z)
-    part.rotation.order = 'ZYX'
-    part.rotation.z = roll
+    part.position.fromArray(center)
+    part.rotation.set(0, 0, roll, 'ZYX')
     return part
   })
-  return wings
 }
 
-function trail() {
-  const g = craft()
+function trail(g) {
   signPost(g)
   arrow(g)
   const [left, right] = swallowtail(g)
   const root = model(450, 335, g.mesh(), left, right)
   return animated(root, seconds => {
-    const beat = .5 - .5 * Math.cos(seconds * TAU / 4.8)
+    const beat = .5 - .5 * cos(seconds * TAU / 4.8)
     const fold = .24 + .82 * beat ** 3
     left.rotation.y = fold
     right.rotation.y = -fold
@@ -256,15 +249,14 @@ function trail() {
 
 // Sweep elliptical sections between the two contours of a curl, limb or
 // muzzle. Long strips of fur then follow the bend on both sides of the animal.
-function pelt(g, stations, palette, seams = []) {
+function pelt(g, stations, palette = russet, seams = []) {
   const n = palette.length
-  const edge = stations.map(([ax, ay, bx, by, z, radius]) => {
-    return Array.from({ length: n + 1 }, (_, k) => {
-      const angle = k * Math.PI / n
-      const t = (1 - Math.cos(angle)) / 2
-      return [ax + (bx - ax) * t, ay + (by - ay) * t, radius * Math.sin(angle), z]
-    })
+  const arc = Array.from({ length: n + 1 }, (_, k) => {
+    const angle = k * Math.PI / n
+    return [(1 - cos(angle)) / 2, sin(angle)]
   })
+  const edge = stations.map(([ax, ay, bx, by, z, radius]) =>
+    arc.map(([t, d]) => [ax + (bx - ax) * t, ay + (by - ay) * t, radius * d, z]))
   // Offset a colour boundary along the coat to cut a zigzag of tufts
   // into the surface, without a second shell poking through the fur.
   for (const [row, offsets] of seams) {
@@ -273,7 +265,7 @@ function pelt(g, stations, palette, seams = []) {
       edge[row][j] = between(edge[row][j], other, Math.abs(t))
     })
   }
-  const point = (s, r, side, lift = 0) => {
+  const point = side => (s, r, lift) => {
     const k = Math.min(Math.floor(s), edge.length - 2)
     const j = Math.min(Math.floor(r), n - 1)
     const u = s - k, v = r - j
@@ -284,29 +276,21 @@ function pelt(g, stations, palette, seams = []) {
       a * (1 - Math.max(u, v)) + b[i] * Math.abs(u - v) + c[i] * Math.min(u, v))
     return [x, y, z + side * (d + lift)]
   }
-  for (const side of [-1, 1]) {
+  const colors = i => stations[i][6] || palette
+  const coats = sides.map(side => {
     const rows = edge.map(ring => ring.map(([x, y, d, z]) => [x, y, z + d * side]))
-    for (let i = 1; i < rows.length; i++) {
-      const tones = stations[i][6] || palette
+    adjacent(rows, (a, b, i) => {
+      const tones = colors(i)
       for (let j = 0; j < n; j++) {
-        const a = rows[i - 1], b = rows[i]
         const k = (side > 0 ? 1 : .82) * (1.17 - .45 * (j + .5) / n)
-        g.face(tones[j], [a[j], b[j], b[j + 1], a[j + 1]], k * 1.06, k * .94)
+        g.face(tones[j], strip(a, b, j), k * 1.06, k * .94)
       }
-    }
-    for (const i of [0, rows.length - 1]) {
-      const colors = stations[i][6] || palette
-      g.face(colors[Math.floor(n / 2)], rows[i], side > 0 ? .86 : .67)
-    }
-  }
+    })
+    for (const i of [0, rows.length - 1]) g.face(colors(i)[Math.floor(n / 2)], rows[i], side > 0 ? .86 : .67)
+    return brush(g, point(side), 1, .86, 1.11)
+  })
   // Tufts can wrap over a ridge, even when a moving part turns away.
-  return (ink, path, lift = 1) => {
-    for (const side of [-1, 1]) {
-      strip(g, ink, path.map(([s, r, width]) => width
-        ? [point(s, r, side, lift), point(s, r + width, side, lift)]
-        : [point(s, r, side, lift)]), .86, 1.11)
-    }
-  }
+  return (...args) => coats.forEach(paint => paint(...args))
 }
 
 function plume() {
@@ -347,22 +331,20 @@ function plume() {
 const russet = [0xd2551f, 0xff9d40, 0xff812e, 0xe56023, 0xc5491c, 0x9c3219, 0x772719, 0x642018]
 const cream = [0xc3803d, 0xffcf73, 0xffe3a5, 0xfff1c4, 0xfff3d3, 0xffe7b0, 0xf4ba78, 0xab572c]
 
-function ear(g, [x, y, z], [a, b], width, pointed = false) {
+function ear(g, [x, y, z], [a, b], width) {
   const dx = a - x, dy = b - y, r = width / Math.hypot(dx, dy)
-  const profile = pointed
-    ? [[-1, 0], [-.81, .39], [-.34, .89], [-.17, 1], [.09, .91], [.86, .34], [1, 0], [.13, -.18]]
-    : [[-1, .1], [-.91, .52], [-.64, .82], [-.23, .99], [.25, .99], [.74, .84], [1, .52], [.9, .05], [.12, -.15]]
-  const center = [x + dx * .37, y + dy * .37, z]
+  const profile = [[-1, .1], [-.91, .52], [-.64, .82], [-.23, .99], [.25, .99], [.74, .84], [1, .52], [.9, .05], [.12, -.15]]
+  const cx = x + dx * .37, cy = y + dy * .37
   const ring = (scale, depth) => profile.map(([u, v]) => [
-    center[0] + scale * ((v - .37) * dx + u * dy * r),
-    center[1] + scale * ((v - .37) * dy - u * dx * r), z + depth * width
+    cx + scale * ((v - .37) * dx + u * dy * r),
+    cy + scale * ((v - .37) * dy - u * dx * r), z + depth * width
   ])
   const outline = ring(1, 0), lip = ring(.83, .37), inside = ring(.57, .43), well = ring(.39, .2)
-  g.band(0x902a18, outline, [center[0], center[1], z - width * .67], .54, 1.27)
-  g.band(pointed ? 0x54211a : 0x993018, outline, lip, .73, 1.11)
+  g.band(0x902a18, outline, [cx, cy, z - width * .67], .54, 1.27)
+  g.band(0x993018, outline, lip, .73, 1.11)
   g.band(0xef7427, lip, inside, .73, 1.11)
   g.band(0x63231b, inside, well, .73, 1.11)
-  g.band(pointed ? 0x552321 : 0xe87842, well, [center[0], center[1], z + width * .24], .59, 1.15)
+  g.band(0xe87842, well, [cx, cy, z + width * .24], .59, 1.15)
 }
 
 function squirrelHead() {
@@ -376,12 +358,12 @@ function squirrelHead() {
     [54, 207, 60, 143, 2, 33, cheek], [69, 210, 75, 143, 1, 35, cheek],
     [84, 204, 90, 147, 0, 31, cheek], [99, 193, 103, 153, 0, 23],
     [106, 179, 108, 159, 0, 13], [108, 175, 109, 167, 0, 6]
-  ], russet)
+  ])
   fur(0xffb341, [[2, 2], [3, 1.4, .86], [4, 1.5, .91], [5, 1.5, .56], [5.6, 2.7]])
   fur(0xffe6a3, [[1, 3.3], [2, 3.2, 2], [3, 4, 2], [4, 4.4, 2], [5, 4.8, 2], [6, 4.3, 1.4], [7, 3.7]])
   fur(0xfff4cf, [[1, 4.4], [2, 4.5, 1.7], [3, 5, 1.8], [4, 5.3, 1.6], [5, 5.5, 1.4], [6, 5.1, 1.5], [7, 4.1]], 1.5)
   fur(0x8c351c, [[0, 4], [1, 4, .45], [2, 4.5, .42], [2.4, 4.5, .33], [2.7, 4.22, .25], [2.84, 3.8]], 2.4)
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const p = (x, y, z) => [x, y, 2 + z * side]
     g.leaf(0xffe6a3, p(64, 153, 27), p(99, 177, 25), 12, 0, 2.8 * side)
     g.leaf(0xfff4d0, p(59, 151, 24), p(106, 167, 19), 10, .1 * side, 3 * side)
@@ -390,10 +372,8 @@ function squirrelHead() {
       d + .39 * x - .25 * y - .012 * x * x - .016 * y * y)
     revolve([[28, 13.4], [32.5, 13, 0x682314], [33, 11.8, 0x96331b],
       [33.7, 10.6, 0xffc46b], [35, 8, 0x461f14], [36, 0, 0x231516]],
-      14, (x, d, y) => eye(x, y, d), (base, rim, [, r, ink]) => {
-        if (r) g.band(ink, base, rim, .91, 1.13)
-        else g.band(ink, base, rim)
-      })
+      14, (x, d, y) => eye(x, y, d),
+      (base, rim, [, r, ink]) => g.band(ink, base, rim, r ? .91 : 1, r ? 1.13 : 1))
     g.oval(0xfff9df, eye(-4, 5, 35.7), [3.15, 3.3, 1.28], 7, 4)
     g.oval(0xffca7c, eye(4, -4, 35.9), [1.2, 1.3, .6], 6, 3)
     g.leaf(0x9e3517, p(39, 196, 20), p(66, 200, 25), 3, .06, 3 * side)
@@ -414,25 +394,23 @@ function squirrelBody(g) {
     [93, 159, 64, 95, 0, 34, bib], [113, 149, 81, 82, 0, 37, bib],
     [130, 136, 107, 76, 0, 34], [148, 120, 129, 77, 0, 28],
     [153, 103, 144, 88, 0, 17], [156, 100, 151, 91, 0, 8]
-  ], russet)
+  ])
   fur(0xffbc51, [[1, 1.4], [2, 1.2, .91], [3, 1.5, .55], [4, 1.7, .41], [5, 2.8]])
   fur(0xffefc7, [[1, 4.9], [2, 5, 1.4], [3, 5.2, 1.6], [3.65, 6.8]])
-  for (const s of [-1, 1]) {
+  for (const s of sides) {
     const thigh = pelt(g, [
       [92, 113, 91, 103, 23 * s, 6], [98, 123, 98, 89, 25 * s, 12],
       [110, 131, 111, 80, 26 * s, 16], [125, 131, 127, 77, 25 * s, 18],
       [137, 124, 140, 83, 21 * s, 14], [146, 112, 146, 96, 17 * s, 8]
-    ], russet)
+    ])
     thigh(0xffb244, [[.4, 3.7], [1, 2.4, 1.9], [2, 1.8, 1.22], [3, 2, .67], [4.3, 3.9]])
     thigh(0x9e3317, [[1.7, 5], [3, 4.9, .55], [4, 3.9, .4], [4.6, 3]])
     pelt(g, [
       [69, 82, 69, 77, 29 * s, 4], [79, 88, 76, 74, 31 * s, 8],
       [100, 89, 93, 74, 35 * s, 9], [116, 91, 113, 75, 35 * s, 9],
       [129, 97, 125, 80, 31 * s, 6]
-    ], russet)
-    for (let i = 0; i < 3; i++) {
-      g.oval(0xde5a1d, [72 + i * 5, 80, s * (31 + i * 3.2)], [5.1, 4.6, 4.5], 7, 4)
-    }
+    ])
+    for (let i = 0; i < 3; i++) g.oval(0xde5a1d, [72 + i * 5, 80, s * (31 + i * 3.2)], [5.1, 4.6, 4.5], 7, 4)
   }
 }
 
@@ -440,26 +418,26 @@ function acornAndPaws() {
   const g = craft()
   // Acorn axis tilts towards the mouth. Two bands of scales break the
   // cupule's silhouette and frame the little bent stalk.
-  const nut = (x, y, z) => [41 + .948 * x - .318 * y, 121 + .318 * x + .948 * y, 8 + z]
-  g.oval(0xffae36, nut(0, -1, 0), [13.7, 16.5, 13.7], 11, 7, .32)
-  g.rod(0xe5891e, nut(0, -14, 0), nut(0, -20, 0), 6.7, 1.1, 8)
+  const nut = tilted([41, 121, 8], .948, .318)
+  g.oval(0xffae36, nut(0, -1), [13.7, 16.5, 13.7], 11, 7, .32)
+  g.rod(0xe5891e, nut(0, -14), nut(0, -20), 6.7, 1.1)
   g.leaf(0xffed88, nut(-8, -13, 7), nut(-7, 4, 12), 4, .12, 2.3)
-  g.rod(0x78391b, nut(0, 3, 0), nut(0, 7, 0), 16.7, 17, 12)
-  g.oval(0x74351e, nut(0, 8.5, 0), [16.3, 9.2, 16.3], 11, 5, .32)
+  g.rod(0x78391b, nut(0, 3), nut(0, 7), 16.7, 17, 12)
+  g.oval(0x74351e, nut(0, 8.5), [16.3, 9.2, 16.3], 11, 5, .32)
   for (let i = 0; i < 12; i++) {
     const a = i * TAU / 12
-    const cell = (turn, y, r) => nut(Math.cos(a + turn) * r, y, Math.sin(a + turn) * r)
+    const cell = (turn, y, r) => nut(cos(a + turn) * r, y, sin(a + turn) * r)
     g.face(0xb4642b, [cell(0, 6, 17.6), cell(-.215, 10, 16.7), cell(0, 14, 13.3), cell(.215, 10, 16.7)], .64, 1.2)
     g.face(0xd28538, [cell(.26, 11, 16.3), cell(.09, 14, 13), cell(.26, 16, 9.6), cell(.44, 14, 13)], .72, 1.23)
   }
-  g.rod(0x5e321f, nut(0, 15, 0), nut(1, 20, 0), 2.6, 1.7, 6)
-  g.rod(0x6f371e, nut(1, 19, 0), nut(-2, 23, 0), 1.9, 1, 6)
-  for (const s of [-1, 1]) {
+  g.rod(0x5e321f, nut(0, 15), nut(1, 20), 2.6, 1.7, 6)
+  g.rod(0x6f371e, nut(1, 19), nut(-2, 23), 1.9, 1, 6)
+  for (const s of sides) {
     const arm = pelt(g, [
       [95, 136, 100, 128, 16 * s, 5], [88, 137, 95, 124, 20 * s, 8], [80, 131, 86, 116, 24 * s, 10],
       [71, 126, 73, 111, 26 * s, 9], [57, 124, 59, 110, 24 * s, 8],
       [49, 122, 48, 110, 8 + 14 * s, 6]
-    ], russet)
+    ])
     arm(0xffaa3c, [[.4, 3], [1, 2.4, .85], [2, 2.6, 1.1], [3, 3.6]])
     for (let i = 0; i < 3; i++) {
       g.oval(i === 0 ? 0xef7b21 : 0xc44a1b, [48 + i * 1.6, 119 - i * 3.7, 8 + 15 * s], [5, 2.7, 4.5], 7, 4, .12)
@@ -468,8 +446,7 @@ function acornAndPaws() {
   return pivot(g, 85, 125, 1)
 }
 
-function squirrel() {
-  const g = craft()
+function squirrel(g) {
   stump(g)
   squirrelBody(g)
   const head = squirrelHead(), tail = plume(), paws = acornAndPaws()
@@ -479,11 +456,10 @@ function squirrel() {
   root.userData.duration = 4.05
   return animated(root, seconds => {
     const t = (seconds - 2.5) / 1.55
-    const lift = smooth(t, .08, .26) - smooth(t, .6, .81)
-    const bite = lift * (.5 - .5 * Math.cos(TAU * (t - .2) / .15))
-    const proud = smooth(t, .66, .805) - smooth(t, .805, .99)
-    const flick = smooth(t, .15, .302) - smooth(t, .302, .505)
-      + .71 * (smooth(t, .53, .647) - smooth(t, .647, .842))
+    const lift = smoothBand(t, .08, .26, .6, .81)
+    const bite = lift * (.5 - .5 * cos(TAU * (t - .2) / .15))
+    const proud = smoothBand(t, .66, .805, .805, .99)
+    const flick = smoothBand(t, .15, .302, .302, .505) + .71 * smoothBand(t, .53, .647, .647, .842)
     head.rotation.z = .093 * lift + .047 * bite - .058 * proud
     paws.rotation.z = -.154 * lift + .017 * bite
     tail.rotation.z = .165 * flick
@@ -495,32 +471,29 @@ function squirrel() {
 // irregular flare at the roots. Saw cuts have their own inset heartwood.
 const cedarBark = [0x924422, 0xc46a32, 0x9e5128, 0x7b371f, 0xb75e30, 0x813a24, 0x693121]
 function timber(g, section, profile, count = 22) {
-  const rows = profile.map(([t, r, , roughness = 1]) => circle(count, (angle, i) => {
-    const v = r + roughness * (2.5 * Math.sin(i * 24.1) + 1.3 * Math.cos(i * 11.9))
-    return section(t, v * Math.cos(angle), v * Math.sin(angle))
+  const rows = profile.map(([t, r, , roughness]) => circle(count, (angle, i) => {
+    const v = r + roughness * (2.5 * sin(i * 24.1) + 1.3 * cos(i * 11.9))
+    return section(t, v * cos(angle), v * sin(angle))
   }))
-  for (let k = 1; k < rows.length; k++) {
+  adjacent(rows, (a, b, k) => {
     const [, , ink, , low = 1, high = low] = profile[k]
-    g.band(ink || cedarBark, rows[k - 1], rows[k], low, high)
-  }
+    g.band(ink || cedarBark, a, b, low, high)
+  })
   g.band(0x61301f, rows[0], section(profile[0][0], 0, 0), .65)
   g.band(0xb66834, rows.at(-1), section(profile.at(-1)[0], 0, 0))
   return rows
 }
 
-function mushroom(g, x, y, z, r, spotted = false) {
-  g.turn('y', x, y, z, [
-    [-.15 * r, .38 * r], [.24 * r, .36 * r, 0xf4cd89], [.71 * r, .22 * r, 0xffe6a4],
-    [.65 * r, .85 * r, 0xbf833f], [.73 * r, r, 0xffdfa0], [.83 * r, .94 * r, 0xff9f46],
-    [1.28 * r, .55 * r, spotted ? 0xe9451c : 0xef7734], [1.43 * r, .25 * r, 0xff8f31],
-    [1.43 * r, 0, 0xffb445]
-  ], 9)
-  if (!spotted) return
+function mushroom(g, x, y, z, r) {
+  const profile = [[-.15, .38], [.24, .36, 0xf4cd89], [.71, .22, 0xffe6a4],
+    [.65, .85, 0xbf833f], [.73, 1, 0xffdfa0], [.83, .94, 0xff9f46],
+    [1.28, .55, 0xe9451c], [1.43, .25, 0xff8f31], [1.43, 0, 0xffb445]]
+  g.turn('y', x, y, z, profile.map(([h, w, ink]) => [h * r, w * r, ink]), 9)
   for (let i = 0; i < 7; i++) {
     const a = (i + .5) * Math.PI / 7, v = i % 2 ? 1.16 : .96
     const patch = (angle, h) => {
       const d = (1.705 - .85 * h) * r
-      return [x + Math.cos(a + angle) * d, y + h * r, z + Math.sin(a + angle) * d]
+      return [x + cos(a + angle) * d, y + h * r, z + sin(a + angle) * d]
     }
     g.face(0xfff1c4, [patch(-.13, v), patch(-.08, v + .084), patch(.09, v + .08), patch(.15, v), patch(.05, v - .085), patch(-.07, v - .083)])
   }
@@ -531,8 +504,8 @@ function tuft(g, [x, y, z], size, turn = 0) {
   for (let i = 0; i < greens.length; i++) {
     const a = i * 2.4 + turn
     const h = size * (.38 + (i % 3) * .27)
-    g.leaf(greens[i], [x, y, z], [x + Math.cos(a) * size, y + h, z + Math.sin(a) * size * .64],
-      size * .45, .45 * Math.sin(a), .13 * size)
+    g.leaf(greens[i], [x, y, z], [x + cos(a) * size, y + h, z + sin(a) * size * .64],
+      size * .45, .45 * sin(a), .13 * size)
   }
 }
 
@@ -543,8 +516,8 @@ function fern(g, [x, y, z], dx, dy, dz, bend, n = 8) {
   for (let i = 0; i < 3; i++) g.rod(0x9fb23d, point(i / 3), point((i + 1) / 3), 1.4 - i * .36, 1 - i * .36, 5)
   for (let i = 1; i <= n; i++) {
     const t = step * i
-    const len = length * (.11 + .088 * Math.sin(t * Math.PI)) * (1 - .42 * t)
-    for (const s of [-1, 1]) {
+    const len = length * (.11 + .088 * sin(t * Math.PI)) * (1 - .42 * t)
+    for (const s of sides) {
       const from = point(t - s * step * .12)
       const [a, b, c] = point(t + .13)
       const tx = dx + bend * (2 * t - 1), ty = dy + 14 * (1 - 2 * t)
@@ -556,7 +529,7 @@ function fern(g, [x, y, z], dx, dy, dz, bend, n = 8) {
 }
 
 function stump(g) {
-  const rows = timber(g, (y, u, v) => [119 + u + Math.sin(y * .08), y, .74 * v - 5], [
+  const rows = timber(g, (y, u, v) => [119 + u + sin(y * .08), y, .74 * v - 5], [
     [-12, 77, 0, 2.6], [7, 73, 0, 2.2, .49, .72], [28, 66, 0, 1.5, .72, .92],
     [56, 62, 0, 1, .92, .95], [67, 64, 0, .99, .97, .49], [71, 68, 0x692e1b, .72],
     [76, 68, 0x9a522c, .65], [78, 65, 0xe49043, .6], [78, 58, 0xffd183, .5],
@@ -565,22 +538,22 @@ function stump(g) {
   ])
   for (let i = 0; i < 12; i++) {
     const at = (k, t) => rows[k][i].map((v, j) => v + t * (rows[k][i + 1][j] - v) * .33 + (j === 2 ? .7 : 0))
-    strip(g, i % 3 === 1 ? 0xd97b3c : 0x632d1e, [
+    ribbon(g, i % 3 === 1 ? 0xd97b3c : 0x632d1e, [
       [at(0, 1)], [at(1, .02), at(1, .79)], [at(2, .08), at(2, .57)], [at(3, .4), at(3, .92)], [at(4, .1)]
     ])
   }
-  const cut = (y, x, d) => {
+  const cut = brush(g, (y, x, d) => {
     const r = 68 - (y - 23) * .18
     return [x - 9, y, .74 * Math.sqrt(r * r - (x - 128) ** 2) - 3.5 + d]
-  }
-  grain(g, cut, 0x74301c, 1, [[16, 160], [28, 149, 18], [39, 150, 10], [52, 155]])
-  grain(g, cut, 0xde8840, 1.5, [[18, 158], [28, 150, 15], [37, 151, 10], [48, 155]])
-  grain(g, cut, 0x682a19, 2, [[22, 158], [28, 153, 9], [36, 153, 5], [42, 155]])
+  })
+  cut(0x74301c, [[16, 160], [28, 149, 18], [39, 150, 10], [52, 155]], 1)
+  cut(0xde8840, [[18, 158], [28, 150, 15], [37, 151, 10], [48, 155]], 1.5)
+  cut(0x682a19, [[22, 158], [28, 153, 9], [36, 153, 5], [42, 155]], 2)
   g.oval(0x4c782b, [67, 72, 24], [19, 5.6, 9], 8, 4, -.07)
   g.leaf(0x86a133, [53, 76, 18], [62, 57, 27], 12, .34, 3)
   g.leaf(0x779635, [66, 74, 24], [74, 62, 35], 9, -.16, 2)
-  mushroom(g, 54, 1, 29, 21.5, true)
-  mushroom(g, 28, -.8, 39, 15.6, true)
+  mushroom(g, 54, 1, 29, 21.5)
+  mushroom(g, 28, -.8, 39, 15.6)
   tuft(g, [63, -3, 43], 22)
   tuft(g, [194, -6, 18], 25, -1.03)
   fern(g, [192, -1, 13], 19, 58, -6, 16)
@@ -598,12 +571,11 @@ function fallenTrunk(g) {
     [340, 25, 0xda7a3b, .45], [340, 18, 0xfbc06b, .55], [340, 15, 0x9d4926, .5],
     [340, 10, 0xf2a351, .44], [340, 8, 0x9b4827, .38]
   ], 24)
-  const end = (u, v, t) => log(t, u, v)
-  grain(g, end, 0x672c18, 341, [[-6, -3], [11, 2, 3], [21, -2, 4], [29, 5, 4], [43, 1, 4]])
-  grain(g, end, 0x7c341d, 341.2, [[-14, 39, 4], [-13, 30, 2], [-4, 18]])
-  grain(g, end, 0x873716, 341, [[-31, -26, 5], [-20, -19, 2], [-17, -12]])
-  const bark = (t, y, d) => log(t, Math.sqrt(49 * 49 - y * y) + d, y)
-  const line = (ink, path, d = 0) => grain(g, bark, ink, d, path)
+  const end = brush(g, (u, v, t) => log(t, u, v), 341)
+  end(0x672c18, [[-6, -3], [11, 2, 3], [21, -2, 4], [29, 5, 4], [43, 1, 4]])
+  end(0x7c341d, [[-14, 39, 4], [-13, 30, 2], [-4, 18]], 341.2)
+  end(0x873716, [[-31, -26, 5], [-20, -19, 2], [-17, -12]])
+  const line = brush(g, (t, y, d) => log(t, Math.sqrt(49 * 49 - y * y) + d, y))
   line(0x642819, [[82, -10], [137, -12, 6], [175, -8, 4], [198, -9, 2], [224, -3]])
   line(0xd27034, [[118, -13], [162, -14, 4], [183, -12, 2], [203, -11]])
   line(0x84351c, [[127, 6], [161, 6, 3], [194, 5, 4], [230, 11, 6], [280, 7, 7], [329, 9]])
@@ -655,20 +627,18 @@ function trillium(g) {
   }
   for (let i = 0; i < 3; i++) {
     const angle = i * TAU / 3 + .19
-    const petal = (s, u, d) => [eye[0] + s * Math.cos(angle) - u * Math.sin(angle),
-      eye[1] + s * Math.sin(angle) + u * Math.cos(angle), eye[2] + d]
+    const petal = tilted(eye, cos(angle), sin(angle))
     const rim = [[1, 0, 0], [9, 9, 4], [18, 9, 6], [27, 3, 4], [29, 0, 1], [21, -8, 2], [13, -10, 3]]
     g.band(0xfff6d8, rim.map(p => petal(...p)), petal(12, 0, 7), .82, 1.3)
   }
   g.oval(0xffb224, [390, 52, 46], [6.8, 6.8, 5.8], 9, 5)
   for (let i = 0; i < 6; i++) {
     const a = TAU * i / 6
-    g.rod(0xffde54, eye, [390 + Math.cos(a) * 8, 52 + Math.sin(a) * 8, 51], 1, 1.9, 5)
+    g.rod(0xffde54, eye, [390 + cos(a) * 8, 52 + sin(a) * 8, 51], 1, 1.9, 5)
   }
 }
 
-function cedar() {
-  const g = craft()
+function cedar(g) {
   fallenTrunk(g)
   moss(g)
   fern(g, [118, 91, -2], -79, 44, -17, -34, 8)
@@ -676,7 +646,7 @@ function cedar() {
   fern(g, [119, 91, 3], 56, 24, 24, 25, 7)
   const curl = [[122, 91, 0], [120, 115, 5], [115, 129, 9], [105, 134, 10],
     [96, 132, 10], [90, 124, 10], [93, 116, 12], [101, 114, 13], [104, 119, 13], [100, 123, 13]]
-  for (let i = 1; i < curl.length; i++) g.rod(0x9db830, curl[i - 1], curl[i], 4.1, 3.8, 6)
+  adjacent(curl, (a, b) => g.rod(0x9db830, a, b, 4.1, 3.8, 6))
   tuft(g, [122, 91, 5], 32, .45)
   tuft(g, [283, 92, 12], 35, -.17)
   for (const [x, z, r] of [[39, 13, 34], [76, 39, 27], [133, 45, 29], [186, 41, 17], [202, 40, 13],
@@ -695,121 +665,4 @@ function cedar() {
   return model(464, 168, g.mesh())
 }
 
-function foxBrush(g) {
-  // A white-tipped brush rests on the ground before turning up behind
-  // the haunches. The separate pointed folds break up its colour boundary.
-  const tip = [0xf8c680, 0xffdf93, 0xffefba, 0xfff5d1, 0xffe6b4, 0xffd694, 0xeab26f, 0xc5834a]
-  const tail = pelt(g, [
-    [125, 40, 129, 4, -22, 14], [152, 43, 159, 5, -21, 21],
-    [172, 54, 192, 12, -20, 26], [185, 71, 222, 27, -17, 32],
-    [193, 96, 242, 53, -14, 33], [206, 113, 248, 79, -12, 31],
-    [214, 126, 248, 107, -10, 26, tip], [221, 141, 240, 133, -8, 16, tip],
-    [224, 154, 228, 151, -7, 3, tip]
-  ], russet, [[5, [-.74, -.33, .17, -.35, -.87, -.31, .24, -.68, .22]]])
-  tail(0xffb74a, [[1, 2], [2, 1.5, 1.14], [3, 2, 1.3], [4, 3.2]])
-  tail(0xae391d, [[1.4, 5.8], [2, 5.3, .57], [3, 5.1, .61], [4, 5.3, .71], [4.9, 5.9]])
-  tail(0xfff8d9, [[5, 3], [6, 2.3, 1.25], [7, 2.6, .55], [7.8, 3]], 1.5)
-  for (const s of [-1, 1]) {
-    g.leaf(0xffe5ab, [224, 149, -7], [185, 84, -13 + 13 * s], 20, .12, 10 * s)
-  }
-}
-
-function foxBody(g) {
-  const coat = [0xb7431b, 0xf27a2c, 0xff9434, 0xe56422, 0xc24b1d, 0xad371a, 0x892b19, 0x6c2218]
-  const back = pelt(g, [
-    [80, 129, 52, 90, 0, 15], [98, 130, 68, 49, 0, 27],
-    [118, 114, 83, 22, 0, 37], [143, 99, 101, 9, -1, 39],
-    [162, 80, 132, 5, -2, 40], [177, 59, 161, 13, -3, 31], [181, 47, 173, 23, -4, 17]
-  ], coat)
-  back(0xffbd45, [[.4, 1], [1, 1, .7], [2, 1.1, .89], [3, 1.35, .54], [4.4, 2]])
-  back(0xff9633, [[1.3, 2], [2, 2.4, .41], [3, 2.4, .72], [4, 2.2]])
-  back(0x84301a, [[.7, 4.6], [1, 4.7, .6], [2, 4.2, .48], [3, 3.8]])
-  for (const s of [-1, 1]) {
-    const z = s * 25
-    const leg = [0x401d1b, 0x52261e, 0x46211d, 0x2d1e1e, 0x281b1a, 0x25181a, 0x1e1718, 0x251916]
-    // Stagger the forefeet so both stockings read in profile.
-    const x = 79 + 16 * s
-    pelt(g, [
-      [x - 14, 105, x + 19, 95, z * .62, 13],
-      [x - 14, 72, x + 15, 64, z, 16, coat],
-      [x - 10, 48, x + 11, 44, z, 12, coat],
-      [x - 9, 29, x + 9, 33, z, 10],
-      [x - 10, 6, x + 10, 5, z, 10],
-      [x - 9, -5, x + 8, -5, z, 9]
-    ], leg)
-    g.oval(0x34211d, [x - 6, 4, z], [16.3, 9, 12], 10, 5)
-    for (let i = -1; i <= 1; i++) g.oval(0x35211d, [x - 17, 3, z + i * 6], [6.7, 5.1, 4], 7, 4)
-    const thigh = pelt(g, [
-      [116, 59, 115, 39, z, 9], [122, 71, 121, 24, z, 15],
-      [141, 80, 142, 9, z, 22], [157, 77, 157, 10, z * .96, 20],
-      [174, 65, 172, 19, z * .78, 16], [182, 52, 180, 34, z * .54, 9]
-    ], russet)
-    thigh(0xffac44, [[.6, 4.5], [1, 2.7, 1.9], [2, 1.6, 1.3], [3, 1.5, .84], [4.3, 2.4]])
-    thigh(0xa7351b, [[.8, 5.1], [2, 5, .45], [3, 4.6, .62], [4, 3.9, .33], [4.7, 3]])
-    pelt(g, [
-      [122, 9, 121, 1, z, 8], [132, 17, 133, 0, z * 1.1, 11],
-      [150, 20, 149, 5, z * 1.1, 13], [161, 29, 159, 14, z * 1.1, 10]
-    ], coat)
-  }
-  // The ruff sits over the dark stockings in overlapping cream points.
-  pelt(g, [
-    [51, 107, 50, 86, 0, 18], [67, 109, 55, 67, 1, 26, cream],
-    [91, 115, 69, 51, 1, 32, cream], [112, 109, 86, 46, 1, 33, cream],
-    [116, 98, 100, 62, 1, 26]
-  ], coat)
-  for (const s of [-1, 1]) {
-    g.leaf(0xfff2c6, [57, 105, 17 * s], [62, 53, 18 * s], 24, 0, 11 * s)
-    g.leaf(0xffedbc, [72, 98, 22 * s], [84, 39, 34 * s], 31, -.16, 14 * s)
-    g.leaf(0xf6c982, [100, 100, 23 * s], [91, 49, 35 * s], 19, .16, 11 * s)
-  }
-}
-
-function foxHead(g) {
-  ear(g, [57, 151, -15], [44, 181], 17, true)
-  ear(g, [87, 150, 17], [104, 191], 19, true)
-  const cheek = [0xb8451b, 0xf8892d, 0xf8872c, 0xe45c20, 0xffbf55, 0xffeab6, 0xffedc2, 0xd5914f]
-  const fur = pelt(g, [
-    [11, 121, 12, 115, 7, 5], [22, 126, 22, 109, 7, 11, cream],
-    [34, 136, 35, 104, 6, 17, cheek], [47, 151, 46, 100, 4, 24, cheek],
-    [66, 160, 63, 97, 2, 30, cheek], [84, 155, 84, 101, 1, 33, cheek],
-    [101, 145, 104, 111, 0, 28], [113, 131, 116, 117, -1, 15]
-  ], russet)
-  fur(0xffb942, [[1, 2], [2, 1.3, 1.2], [3, 1, .8], [4, 1.4, .94], [5, 2.8]])
-  fur(0xffefbc, [[.25, 3.9], [1, 2.9, 3.2], [2, 3, 3.3], [3, 3.6, 3.1], [4, 4.2, 2.3], [5, 4.2, 2.1], [6, 3.3]], 1.9)
-  fur(0x562720, [[.15, 4], [1, 4.6, .58], [2, 4.9, .35], [2.8, 4.8]], 2.9)
-  for (const s of [-1, 1]) {
-    const p = (x, y, d) => [x, y, 3 + s * d]
-    g.leaf(0xa33416, p(80, 138, 18), p(125, 115, 5), 33, -.12, 8 * s)
-    g.leaf(0xf7c580, p(53, 104, 16), p(118, 115, 16), 22, .1, 16 * s)
-    g.leaf(0xfff1ce, p(47, 106, 13), p(106, 131, 26), 23, .1, 18 * s)
-    const eye = (x, y, z) => p(x, y, z + .36 * (x - 48) - .22 * (y - 133) - .013 * (x - 48) ** 2)
-    const outline = [[36, 131], [42, 136], [48, 138], [58, 138], [54, 131], [49, 127], [42, 128]]
-    g.band(0x59211a, outline.map(([x, y]) => eye(x, y, 23.7)), eye(47, 133, 27))
-    g.oval(0x281819, eye(47, 133, 25), [6.5, 4.6, 3.4], 9, 5, .16)
-    g.oval(0xfff8d9, eye(44.5, 134.6, 29), [2.3, 1.78, 1.22], 7, 4)
-    g.leaf(0x682518, eye(34, 130, 22), eye(60, 138, 23), 4.2, .14, 3 * s)
-    for (const [x, y, z] of [[24, 118, 14], [28, 116, 16], [31, 119, 18]]) {
-      g.oval(0x79381d, p(x, y, z), [1.2, 1, 1.1], 5, 3)
-    }
-  }
-  g.oval(0x35201d, [12, 120, 7], [6.6, 5.1, 7.7], 9, 5)
-  g.oval(0xa17252, [10, 122, 13], [2.9, 1.4, 1.7], 6, 3)
-}
-
-function fox() {
-  const g = craft()
-  foxBrush(g)
-  foxBody(g)
-  foxHead(g)
-  tuft(g, [32, -4, 4], 27, .7)
-  tuft(g, [166, -4, -24], 33, -.2)
-  mushroom(g, 21, -2, 22, 21)
-  mushroom(g, 38, -2, 36, 12)
-  g.leaf(0x98b639, [26, 0, 40], [2, 12, 46], 11, -.28, 1)
-  g.leaf(0x628737, [26, -3, 38], [51, 14, 41], 14, .48, 4)
-  g.leaf(0x88a932, [165, -1, -17], [230, 11, 4], 13, -.25, 4)
-  return model(254, 205, g.mesh())
-}
-
-const makers = { trail, squirrel, cedar, fox }
-export const create = name => makers[name]()
+export const create = models({ trail, squirrel, cedar })

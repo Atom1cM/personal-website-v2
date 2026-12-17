@@ -1,6 +1,5 @@
 import * as THREE from 'three'
-import { metalwork, surface } from '../railway-geometry.js'
-import { TAU } from '../route.js'
+import { adjacent, circle, facet, linearRGB, metalwork, painted, strip, surface } from './craft.js'
 
 // Centres and radii of the actual feet, in each model's local XZ plane.
 // Leave open air below the seats, between the posts and under the bicycle.
@@ -19,13 +18,8 @@ const feet = {
   irises: [[0, .025, .72, .25]],
   mill: [[.077, -.128, .71, .484]],
   swordfern: [[0, 0, .904, .301]],
-  fox: [[-.02, 0, .49, .26]],
   maplepass: [[-.07, 0, .257, .187]],
   goldenlarch: [[0, 0, .41, .28]],
-  hemp: [[-.675, .03, .42, .25], [.046, 0, .327, .17], [.75, .03, .289, .24]],
-  highwatch: [[0, 0, .416, .41]],
-  pine: [[.09, 0, .42, .262]],
-  journal: [[-.014, 0, .629, .284]],
   cedars: [[-.148, .021, .08, .084], [.111, -.016, .094, .096]],
   chair: [[-.403, -.086, .092, .102], [-.075, .405, .084, .089],
     [.087, -.371, .091, .083], [.377, .056, .098, .101]],
@@ -39,17 +33,17 @@ const feet = {
   gull: [[0, 0, .292, .189]]
 }
 
+const rim = circle(16, angle => [Math.cos(angle), Math.sin(angle)])
 function contactShape(patches) {
   const points = [], ink = [], triangles = []
-  const count = 16
+  const count = rim.length
   for (const [x, z, width, depth] of patches) {
     const start = points.length / 3
     points.push(x, 0, z)
     ink.push(255, 255, 255, 255)
     for (const r of [.5, 1]) {
-      for (let i = 0; i < count; i++) {
-        const phase = TAU * i / count
-        points.push(x + Math.cos(phase) * r * width, 0, z + Math.sin(phase) * r * depth)
+      for (const [u, v] of rim) {
+        points.push(x + u * r * width, 0, z + v * r * depth)
         ink.push(255, 255, 255, r === 1 ? 0 : 176)
       }
     }
@@ -59,28 +53,23 @@ function contactShape(patches) {
       triangles.push(start, b, a, a, b, b + count, a, b + count, a + count)
     }
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  geometry.setAttribute('color', new THREE.Uint8BufferAttribute(ink, 4, true))
-  geometry.setIndex(triangles)
-  return surface(geometry, { cast: false, color: new THREE.Color('#302538'), opacity: .51 })
+  const shadow = painted(new Float32Array(points), new Uint8Array(ink), new Uint16Array(triangles),
+    { cast: false, color: linearRGB(0x302538), opacity: .51 }, 4)
+  shadow.fit = (p, i, ground, size) => p.setY(i, ground(p.getX(i), p.getZ(i)) + .014 / size)
+  return shadow
 }
 
 // A fan of sandstone slabs runs from the last step to the near edge of the
 // trail. The camera turns here, so the paving needs to follow the grade.
 function entrance() {
   const floor = new THREE.PlaneGeometry(1, 1, 3, 10).rotateX(-Math.PI / 2)
-  const path = surface(floor, { cast: false, color: new THREE.Color('#ffda9b') })
-  path.follow = (ground, size, forward) => {
-    const { position, uv } = floor.attributes
-    for (let i = 0; i < position.count; i++) {
-      const t = 1 - uv.getY(i)
-      const x = (uv.getX(i) - .5) * (.266 + .052 * t)
-      const z = .237 + ((forward - 1) / size - .237) * t
-      position.setXYZ(i, x, ground(x, z) + .024 / size, z)
-    }
-    position.needsUpdate = true
-    floor.computeBoundingBox()
+  const path = surface(floor, { cast: false, color: linearRGB(0xffda9b) })
+  const { uv } = floor.attributes
+  path.fit = (p, i, ground, size, forward) => {
+    const t = 1 - uv.getY(i)
+    const x = (uv.getX(i) - .5) * (.266 + .052 * t)
+    const z = .237 + ((forward - 1) / size - .237) * t
+    p.setXYZ(i, x, ground(x, z) + .024 / size, z)
   }
   return path
 }
@@ -91,8 +80,8 @@ function millrace() {
   const g = metalwork(), heights = []
   function cut(color, ...corners) {
     // Keep the original elevations for each refit to the hillside.
-    for (const point of corners) heights.push(point[2])
-    g.face(color, corners.map(([x, z, y]) => [x, y, z]), corners[0][3], 1)
+    for (const point of corners) heights.push(point[1])
+    g.face(color, corners, corners[0][3], 1)
   }
 
   // Each cross-section gives the bend and width of the channel.
@@ -104,77 +93,63 @@ function millrace() {
     [-1.56, -.067, .068], [-1.63, -.072, .049]
   ]
   const steps = [-1.15, -1, -.77, .04, .77, 1, 1.15]
-  const colors = ['#b5a16f', '#7ccbc3', '#318799', '#3697a4', '#72c9c2', '#b79b66']
-  function point(i, j) {
-    const [x, z, radius] = channel[i]
-    return [x, z + steps[j] * radius, j === 0 || j === 6 ? .006 : .012]
-  }
-  for (let i = 1; i < channel.length; i++) {
-    for (let j = 0; j < colors.length; j++) {
-      cut(colors[j], point(i - 1, j), point(i, j), point(i, j + 1), point(i - 1, j + 1))
-    }
-  }
+  const colors = [0xb5a16f, 0x7ccbc3, 0x318799, 0x3697a4, 0x72c9c2, 0xb79b66]
+  const rows = channel.map(([x, z, radius]) =>
+    steps.map((step, j) => [x, j === 0 || j === colors.length ? .006 : .012, z + step * radius]))
+  adjacent(rows, (a, b) => colors.forEach((ink, j) => cut(ink, ...strip(a, b, j))))
   for (const [x, z, width] of [[-.25, .073, .072], [-.31, .116, .047],
     [-.406, .092, .095], [-.48, .145, .043], [-.616, .2, .08],
     [-.726, .166, .05], [-.8, .235, .121], [-.946, .18, .066], [-1.132, .082, .073],
     [-1.32, -.029, .091], [-1.43, -.077, .043]]) {
-    cut('#d7f0dc', [x, z, .018], [x - width * .73, z - .012, .018],
-      [x - width, z - .005, .018], [x - width * .35, z + .009, .018])
+    cut(0xd7f0dc, [x, .018, z], [x - width * .73, .018, z - .012],
+      [x - width, .018, z - .005], [x - width * .35, .018, z + .009])
   }
   // On wide screens the far bank is in frame. Tuck the channel under
   // a few folded stones, in the mill's own coordinates and draw call.
   for (const [x, z, r] of [[-1.65, -.09, .139], [-1.51, -.178, .088], [-1.57, .024, .075]]) {
-    const foot = [], top = []
-    for (let i = 0; i < 6; i++) {
-      const u = r * Math.cos(i * TAU / 6)
-      const v = r * .8 * Math.sin(i * TAU / 6)
-      foot.push([x + u, z + v, -.014, .49])
-      top.push([x + .72 * u, z + .67 * v, r * .68 + u * .21 + v * .08])
-    }
-    cut('#b5ae89', ...top)
-    const faces = ['#948d72', '#817860', '#706955', '#77755d', '#958e73', '#a89e7e']
-    for (let i = 0; i < 6; i++) {
-      const next = (i + 1) % 6
-      cut(faces[i], foot[i], foot[next], top[next], top[i])
-    }
+    const foot = []
+    const top = circle(6, angle => {
+      const u = r * Math.cos(angle), v = r * .8 * Math.sin(angle)
+      foot.push([x + u, -.014, z + v, .49])
+      return [x + .72 * u, r * .68 + u * .21 + v * .08, z + .67 * v]
+    })
+    cut(0xb5ae89, ...top)
+    const faces = [0x948d72, 0x817860, 0x706955, 0x77755d, 0x958e73, 0xa89e7e]
+    faces.forEach((ink, i) => cut(ink, ...facet(foot, top, i)))
   }
   for (const [x, z] of [[-1.7, -.005], [-1.52, .053], [-1.42, -.157], [-1.74, -.136]]) {
     for (const lean of [-.043, .012, .049]) {
-      const tip = [x + lean, z - .009, .134 - Math.abs(lean)]
-      cut('#668233', [x - .014, z, .005], [x + .01, z, .005], tip)
-      cut('#a8bf48', [x + .01, z, .005], [x + .021, z - .008, .018], tip)
+      const tip = [x + lean, .134 - Math.abs(lean), z - .009]
+      cut(0x668233, [x - .014, .005, z], [x + .01, .005, z], tip)
+      cut(0xa8bf48, [x + .01, .005, z], [x + .021, .018, z - .008], tip)
     }
   }
   const water = g.mesh(false)
-  const { geometry } = water
   water.scale.set(1.25, 1, 1.25)
-  water.follow = ground => {
-    const points = geometry.attributes.position
-    for (let i = 0; i < points.count; i++) {
-      const rise = ground(points.getX(i) * 1.25, points.getZ(i) * 1.25)
-      points.setY(i, rise + heights[i])
-    }
-    points.needsUpdate = true
-    geometry.computeBoundingBox()
-  }
+  water.fit = (p, i, ground) => p.setY(i, ground(p.getX(i) * water.scale.x, p.getZ(i) * water.scale.z) + heights[i])
   return water
 }
 
+const patch = new THREE.Box3()
 export function foundation(name, root) {
   const patches = feet[name]
   if (!patches) return
   const shadow = contactShape(patches)
-  root.add(shadow)
-  const feature = name === 'mill' ? millrace() : name === 'school' ? entrance() : null
-  if (feature) root.add(feature)
-  const points = shadow.geometry.attributes.position
-  shadow.follow = (ground, size, forward) => {
-    for (let i = 0; i < points.count; i++) {
-      points.setY(i, ground(points.getX(i), points.getZ(i)) + .014 / size)
+  const parts = [shadow]
+  if (name === 'mill') parts.push(millrace())
+  if (name === 'school') parts.push(entrance())
+  root.add(...parts)
+  shadow.follow = (ground, size, forward, bounds) => {
+    for (const part of parts) {
+      const { geometry, fit } = part
+      const { position } = geometry.attributes
+      for (let i = 0; i < position.count; i++) fit(position, i, ground, size, forward)
+      position.needsUpdate = true
+      geometry.computeBoundingBox()
+      // The reach of the channel or paving can exceed the house itself.
+      part.updateMatrix()
+      bounds?.union(patch.copy(geometry.boundingBox).applyMatrix4(part.matrix))
     }
-    points.needsUpdate = true
-    shadow.geometry.computeBoundingBox()
-    feature?.follow(ground, size, forward)
   }
   return shadow
 }

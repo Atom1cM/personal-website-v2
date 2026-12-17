@@ -194,7 +194,6 @@ export async function prepareGraphics(context, signal) {
 
 function uniforms(gl, program) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program))
-  gl.useProgram(program)
   const slots = { program }
   const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS)
   for (let i = 0; i < count; i++) {
@@ -212,16 +211,14 @@ export function createPainter({ context: gl, programs }, repaint) {
   const casters = []
   let paper, sun, framing, depth, draft, meshes, portrait, currentScale, width, height
 
-  function init(linked) {
+  // A restored context needs freshly linked programs.
+  function init(linked = linkPrograms(gl)) {
+    [framing, sun, paper] = linked.map(program => uniforms(gl, program))
     meshes = new WeakMap()
     portrait = null
     depth = shadowBuffer(gl, 1536)
     draft = null
-    // Restoring a lost context requires fresh programs.
-    linked ??= linkPrograms(gl)
-    framing = uniforms(gl, linked[0])
-    sun = uniforms(gl, linked[1])
-    paper = uniforms(gl, linked[2])
+    gl.useProgram(paper.program)
     gl.uniform1i(paper.shadeMap, 1)
     gl.vertexAttrib3f(1, 1, 1, 1)
     gl.enable(gl.DEPTH_TEST)
@@ -265,7 +262,7 @@ export function createPainter({ context: gl, programs }, repaint) {
   }
 
   const transform = new Float32Array(16)
-  const white = { r: 1, g: 1, b: 1 }
+  const white = [1, 1, 1]
   function draw({ geometry, style, modelViewMatrix }, uniforms) {
     const { color = white, opacity = 1, alphaTest = 0 } = style
     const data = meshes.get(geometry) || upload(geometry)
@@ -280,7 +277,7 @@ export function createPainter({ context: gl, programs }, repaint) {
     transform.set(modelViewMatrix.elements)
     gl.uniformMatrix4fv(uniforms.modelView, false, transform)
     if (uniforms === paper && (color !== paper.color || opacity !== paper.opacity)) {
-      gl.uniform4f(paper.paint, color.r, color.g, color.b, opacity)
+      gl.uniform4f(paper.paint, ...color, opacity)
       if (paper.opacity !== opacity) gl.depthMask(opacity === 1)
       paper.color = color
       paper.opacity = opacity
@@ -298,6 +295,11 @@ export function createPainter({ context: gl, programs }, repaint) {
     }
   }
 
+  function project(pass, matrix) {
+    gl.useProgram(pass.program)
+    gl.uniformMatrix4fv(pass.projection, false, matrix.elements)
+  }
+
   function cast(matrix) {
     // Keep the boots and their shadows in step on slower devices too.
     // Reduce the map detail during travel instead of skipping exposures.
@@ -307,12 +309,10 @@ export function createPainter({ context: gl, programs }, repaint) {
     gl.viewport(0, 0, size, size)
     gl.depthMask(true)
     gl.clear(gl.DEPTH_BUFFER_BIT)
-    gl.useProgram(sun.program)
-    gl.uniformMatrix4fv(sun.projection, false, matrix.elements)
+    project(sun, matrix)
     for (const mesh of casters) draw(mesh, sun)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, canvas.height - height, width, height)
-    gl.useProgram(paper.program)
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, map)
     gl.activeTexture(gl.TEXTURE0)
@@ -330,8 +330,7 @@ export function createPainter({ context: gl, programs }, repaint) {
   }
 
   function layer({ scene, camera, opacity }) {
-    gl.useProgram(framing.program)
-    gl.uniformMatrix4fv(framing.projection, false, camera.projectionMatrix.elements)
+    project(framing, camera.projectionMatrix)
     gl.uniform1f(framing.opacity, opacity)
     scene.updateMatrixWorld()
     scene.traverseVisible(mesh => {
@@ -350,13 +349,13 @@ export function createPainter({ context: gl, programs }, repaint) {
     let fire, lantern
     casters.length = opaque.length = models.length = transparent.length = 0
     scene.traverseVisible(mesh => {
+      if (!mesh.geometry && !mesh.light) return
+      mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld)
       if (mesh.light) {
-        mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld)
         if (mesh.name === 'fire') fire = mesh
         else lantern = mesh
       }
       if (!mesh.geometry) return
-      mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld)
       const { cast, opacity, hidden, model } = mesh.style
       if (cast !== false && !(opacity < 1)) casters.push(mesh)
       if (hidden) return
@@ -364,7 +363,6 @@ export function createPainter({ context: gl, programs }, repaint) {
       list.push(mesh)
     })
     cast(matrix)
-    gl.uniformMatrix4fv(paper.shadow, false, matrix.elements)
     // Casters and opaque surfaces all write depth. Only the sorted
     // transparent pass needs to switch it for contact patches and fades.
     paper.color = null
@@ -373,8 +371,9 @@ export function createPainter({ context: gl, programs }, repaint) {
     if (distant.opacity) {
       layer(distant)
       gl.clear(gl.DEPTH_BUFFER_BIT)
-      gl.useProgram(paper.program)
     }
+    project(paper, camera.projectionMatrix)
+    gl.uniformMatrix4fv(paper.shadow, false, matrix.elements)
     // Linear RGB paper gains, display RGB for distant haze.
     const morning = 1 - smooth(position, .15, 1.9)
     const evening = smooth(position, 4.14, 6)
@@ -388,7 +387,6 @@ export function createPainter({ context: gl, programs }, repaint) {
       .784 - .015 * morning - .17 * evening - .15 * dark)
     gl.uniform1f(paper.density, haze)
     gl.uniform1f(paper.quick, currentScale < 1 ? 1 : 0)
-    gl.uniformMatrix4fv(paper.projection, false, camera.projectionMatrix.elements)
     illuminate(paper.fire, fire, 1.34)
     illuminate(paper.lantern, lantern, .95)
     gl.uniform1f(paper.contrast, 1)

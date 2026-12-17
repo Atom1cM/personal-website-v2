@@ -1,5 +1,4 @@
-import { TAU } from '../route.js'
-import { between, circle, craft, sheet } from './craft.js'
+import { between, circle, craft, facet, sheet, shift, sides, TAU } from './craft.js'
 
 // Build the curves in the original 464-wide frame, with depth toward the eye.
 // The parent places the bough at the screen edge and mirrors the fir.
@@ -15,7 +14,7 @@ function limb(face, path, inks = wood) {
   let last
   for (let i = 0; i < path.length; i++) {
     const [x, y, z, r] = path[i]
-    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)]
+    const a = path[i - 1] || path[i], b = path[i + 1] || path[i]
     const edge = x === 0 || x === frameWidth
     const dx = b[0] - a[0], dy = edge ? 0 : b[1] - a[1], dz = edge ? 0 : b[2] - a[2]
     const length = hypot(dx, dy), span = hypot(length, dz)
@@ -27,10 +26,10 @@ function limb(face, path, inks = wood) {
     })
     if (!last || i === path.length - 1) face(inks[1], ring)
     if (last) for (let j = 0; j < count; j++) {
-      const k = (j + 1) % count, angle = TAU * (j + .5) / count
+      const angle = TAU * (j + .5) / count
       const sun = up * cos(angle) + .22 * sin(angle)
       const ink = inks[sun > .954 ? 4 : sun > .65 ? 3 : sun > .09 ? 2 : sun > -.49 ? 1 : 0]
-      face(ink, [last[j], last[k], ring[k], ring[j]], .95, 1.07)
+      face(ink, facet(last, ring, j), .95, 1.07)
     }
     if (last && count === 12) grain(face, inks, last, ring, i)
     last = ring
@@ -42,9 +41,7 @@ function grain(face, inks, last, ring, i) {
   for (const band of [1, 3]) {
     const streak = (row, n, side) => {
       const t = .44 + .23 * sin(n * .94 + band) + side * (.084 + .054 * sin(n * 1.52))
-      const p = between(row[band], row[band + 1], t)
-      p[2] += .43
-      return p
+      return shift(between(row[band], row[band + 1], t), 0, 0, .43)
     }
     const moonlit = band === 1 ? 0x453041 : 0xae7155
     const sunny = band === 1 ? 0xe19a51 : 0x693526
@@ -54,28 +51,39 @@ function grain(face, inks, last, ring, i) {
   }
 }
 
+// Measure widths perpendicular to the stem in the drawing plane.
+function perpendicular(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], length = hypot(dx, dy)
+  return ([x, y, z], r, lift, side = 1) => [x - dy * r / length * side, y + dx * r / length * side, z + lift]
+}
+
 // A raised, tapered vein or streak of light on a fold.
 function line(face, ink, a, b, size, end = 0) {
-  const x = b[0] - a[0], y = b[1] - a[1], length = hypot(x, y)
-  const offset = (p, d) => [p[0] - y * d / length, p[1] + x * d / length, p[2] + .35]
+  const place = perpendicular(a, b)
+  const offset = (p, d) => place(p, d, .35)
   const points = [offset(a, -size / 2), offset(a, size / 2), offset(b, end / 2)]
   if (end) points.push(offset(b, -end / 2))
   face(ink, points, .78, 1.12)
 }
 
-function cherryLeaf(face, from, tip, breadth, ink, twist) {
-  const dx = tip[0] - from[0], dy = tip[1] - from[1], length = hypot(dx, dy)
-  const at = (t, across, lift) => {
-    const [x, y, z] = between(from, tip, t)
-    const offset = across + .12 * breadth * sin(t * Math.PI)
-    return [x - dy * offset / length, y + dx * offset / length, z + lift + twist * across]
+function leafFrame(from, tip, twist, bow = 0) {
+  const place = perpendicular(from, tip)
+  return (t, across, lift) => {
+    const p = place(between(from, tip, t), across + bow * sin(t * Math.PI), lift)
+    p[0] = Math.max(0, p[0])
+    p[2] += twist * across
+    return p
   }
+}
+
+function cherryLeaf(face, from, tip, breadth, ink, twist) {
+  const at = leafFrame(from, tip, twist, .12 * breadth)
   const ridge = at(.47, 0, 7)
-  for (const s of [-1, 1]) {
+  for (const s of sides) {
     const edge = [[.16, .28], [.35, .46], [.42, .41], [.55, .48], [.73, .33], [.76, .26], [.86, .21]]
       .map(([t, w]) => at(t, s * breadth * w * 1.09, 1.5))
     const points = [from, ...edge, tip]
-    const tint = s * dx < 0 ? 1.16 : .67
+    const tint = s * (tip[0] - from[0]) < 0 ? 1.16 : .67
     for (let i = 1; i < points.length; i++) {
       face(ink, [points[i - 1], ridge, points[i]], tint * .91, tint * 1.17)
     }
@@ -86,16 +94,13 @@ function cherryLeaf(face, from, tip, breadth, ink, twist) {
 }
 
 function bud(face, from, tip, r) {
-  const dx = tip[0] - from[0], dy = tip[1] - from[1], len = hypot(dx, dy)
-  const ring = (t, width) => circle(7, a => {
-    const [x, y, z] = between(from, tip, t)
-    return [x - width * dy / len * cos(a), y + width * dx / len * cos(a), z + width * sin(a)]
-  })
+  const place = perpendicular(from, tip)
+  const ring = (t, w) => circle(7, a => place(between(from, tip, t), w, w * sin(a), cos(a)))
   const base = ring(.32, r * .76), rim = ring(.73, r)
   for (let i = 0; i < 7; i++) {
     const j = (i + 1) % 7
     face(0x913c39, [from, base[i], base[j]])
-    face(i % 2 ? 0xf47f92 : 0xd55270, [base[i], base[j], rim[j], rim[i]], .66, 1.28)
+    face(i % 2 ? 0xf47f92 : 0xd55270, facet(base, rim, i, j), .66, 1.28)
     face(i % 2 ? 0xffeed6 : 0xffb9b6, [rim[i], rim[j], tip], .8, 1.06)
   }
 }
@@ -111,7 +116,7 @@ function blossom(face, x, y, z, r, rotation, tilt) {
     const crease = petal(.42, 0, .042)
     const notch = petal(.92, 0, .13)
     const ink = s < -.36 ? 0xfff3db : s < .12 ? 0xffddd0 : 0xffb8b5
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const base = petal(.29, .22 * side, .08)
       const shoulder = petal(.61, .439 * side, .18)
       const lip = petal(.84, .388 * side, .205)
@@ -126,17 +131,14 @@ function blossom(face, x, y, z, r, rotation, tilt) {
     }
   }
   const n = r > 30 ? 10 : 7
+  const colors = [0xfff6a8, 0xffdf55, 0xf4ae22, 0xffc638]
   for (let i = 0; i < n; i++) {
     const a = rotation + i * TAU / n, length = i % 2 ? .29 : .377
     const tip = point(cos(a) * length, sin(a) * length, .28)
     line(face, i % 2 ? 0xffaf40 : 0xffda6f, point(0, 0, .07), tip, r * .041, r * .023)
-    const [u, v, w] = tip, d = r * .047
-    const left = [u - d, v, w], right = [u + d, v, w]
-    const up = [u, v - d, w], down = [u, v + d, w], peak = [u, v, w + d]
-    face(0xfff6a8, [left, up, peak])
-    face(0xffdf55, [up, right, peak])
-    face(0xf4ae22, [right, down, peak])
-    face(0xffc638, [down, left, peak])
+    const [u, v, w] = tip, d = r * .047, peak = [u, v, w + d]
+    const pollen = [[u - d, v, w], [u, v - d, w], [u + d, v, w], [u, v + d, w]]
+    for (let j = 0; j < 4; j++) face(colors[j], [pollen[j], pollen[(j + 1) % 4], peak])
     const rim = t => point(.115 * cos(t), .115 * sin(t), .14)
     face(0xffb727, [rim(a), rim(a + TAU / n), point(0, 0, .24)], .84, 1.65)
   }
@@ -173,7 +175,7 @@ function cherry(face) {
   ]) limb(face, path)
 
   const jade = 0x397449, grass = 0x70923f, lime = 0xb7b642
-  for (const [a, b, size, ink, twist] of [
+  for (const leaf of [
     [[61, 59, -11], [32, 6, -21], 25, lime, -.25], [[71, 65, -11], [123, 21, -19], 26, jade, .31],
     [[111, 104, -6], [62, 158, -4], 29, grass, -.46], [[43, 162, -8], [17, 107, 8], 20, jade, -.16],
     [[43, 162, -7], [6, 222, 9], 24, grass, .51], [[95, 205, -10], [151, 182, 5], 24, lime, -.38],
@@ -184,9 +186,9 @@ function cherry(face) {
     [[255, 161, -6], [228, 231, 4], 30, jade, .31], [[270, 221, -7], [318, 285, -16], 24, grass, -.1],
     [[329, 186, -7], [298, 132, -21], 25, lime, .42], [[385, 175, -12], [438, 152, -12], 22, grass, -.24],
     [[399, 235, 0], [455, 244, -4], 22, lime, -.4], [[386, 250, -3], [416, 337, -10], 35, jade, .38]
-  ]) cherryLeaf(face, a, b, size, ink, twist)
+  ]) cherryLeaf(face, ...leaf)
 
-  for (const [a, b, r] of [
+  for (const shoot of [
     [[153, 61, -1], [157, 39, 2], 10], [[261, 50, -5], [257, 34, -3], 6],
     [[395, 94, 2], [413, 85, 5], 7], [[375, 122, 1], [392, 139, 6], 10],
     [[437, 182, -5], [454, 186, -1], 6], [[442, 271, -3], [458, 286, -5], 6],
@@ -194,7 +196,7 @@ function cherry(face) {
     [[150, 222, -10], [167, 235, -7], 7], [[41, 245, 1], [26, 258, 4], 7],
     [[86, 323, -4], [87, 342, -3], 7], [[112, 339, 2], [110, 368, 6], 14],
     [[174, 285, 4], [191, 282, 5], 7]
-  ]) bud(face, a, b, r)
+  ]) bud(face, ...shoot)
   for (const flower of [
     [102, 148, 5, 29, .45, .79], [109, 91, 10, 48, .08, -.18], [174, 123, 8, 35, -.26, .58],
     [278, 84, 10, 39, .35, -.25], [331, 107, 4, 25, .06, .96], [379, 200, 5, 27, .28, .63],
@@ -206,11 +208,10 @@ function cherry(face) {
 // Pinecone bracts spiral around a woody core. Each lower lip projects
 // past the next row, with the darkest pigment just inside the overlap.
 function cone(face, from, tip, radius, rows, count) {
-  const dx = tip[0] - from[0], dy = tip[1] - from[1], length = hypot(dx, dy)
+  const place = perpendicular(from, tip)
   const at = (t, a, scale) => {
-    const [x, y, z] = between(from, tip, t)
     const r = radius * Math.sqrt(Math.max(0, sin(Math.PI * t))) * (1.36 - t * .82) * scale
-    return [x + r * dy / length * cos(a), y - r * dx / length * cos(a), z + r * sin(a) * .865]
+    return place(between(from, tip, t), r, r * sin(a) * .865, -cos(a))
   }
   const step = 1 / (rows + .6), d = Math.PI / count
   let ring
@@ -219,7 +220,7 @@ function cone(face, from, tip, radius, rows, count) {
     for (let j = 0; j < count; j++) {
       const k = (j + 1) % count
       if (!i) face(0x71311a, [from, next[j], next[k]])
-      else face(0x5e291d, [ring[j], ring[k], next[k], next[j]], .73, 1.06)
+      else face(0x5e291d, facet(ring, next, j, k), .73, 1.06)
       if (i === rows) face(0x6f301e, [next[j], next[k], tip])
     }
     ring = next
@@ -230,7 +231,7 @@ function cone(face, from, tip, radius, rows, count) {
     const scale = (t, side, amount) => at((i + t) * step, a + d * side, amount)
     const root = scale(.08, -.2, .82), ridge = scale(.83, -.1, 1.075)
     const point = scale(1.43 + .075 * cos(i * 5 + j * 7), .14, 1.04)
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const shoulder = scale(.53, side, .95), lip = scale(1.05, .75 * side, 1)
       const light = side > 0 ? k * 1.17 : k * .84
       face(0xb56939, [root, shoulder, ridge], light * .62, light)
@@ -242,17 +243,13 @@ function cone(face, from, tip, radius, rows, count) {
 }
 
 function needle(face, from, to, width, ink, lean) {
-  const dx = to[0] - from[0], dy = to[1] - from[1], length = hypot(dx, dy)
-  const at = (t, side, lift) => {
-    const [x, y, z] = between(from, to, t)
-    return [Math.max(0, x - dy * side / length), y + dx * side / length, z + lift + side * lean]
-  }
+  const at = leafFrame(from, to, lean)
   const ridge = at(.48, 0, width * .36)
-  for (const s of [-1, 1]) {
+  for (const s of sides) {
     const shoulder = at(.32, s * width * .48, 0)
     const lip = at(.69, s * width * .426, .12 * width)
     const edge = at(.91, s * width * .203, .09 * width)
-    const light = s * dx < 0 ? 1.28 : .82
+    const light = s * (to[0] - from[0]) < 0 ? 1.28 : .82
     face(ink, [from, shoulder, ridge], light * .65, light)
     face(ink, [shoulder, ridge, lip], light * .89, light * 1.12)
     face(ink, [ridge, lip, edge, to], light, light * 1.49)
@@ -262,7 +259,7 @@ function needle(face, from, to, width, ink, lean) {
 function spray(face, path, count, length, width, angle, colors) {
   limb(face, path)
   const phase = path[0][0] * .3
-  for (let i = 0; i < count; i++) for (const side of [-1, 1]) {
+  for (let i = 0; i < count; i++) for (const side of sides) {
     const t = (i + .5 + side * .19) / count
     const u = t * (path.length - 1), j = Math.floor(u)
     const a = path[j], b = path[j + 1], from = between(a, b, u - j)
@@ -321,24 +318,20 @@ function mapleLeaf(face, x, y, z, size, angle, roll, curl, palette) {
       z + size * (roll * u + curl * v * v + lift)]
   }
   const stem = [x, y, z]
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const edge = (u, v) => at(side * u, v, .035 * sin(13 * u + 5 * v + side) - .035)
     const notch = edge(.347, .211), deep = edge(.207, .53)
     const upper = edge(.562, -.017), lower = edge(.681, .621)
     const tip = at(0, 1, -.045)
-    const fold = (end, path, lit, drawVein = true) => {
-      const mid = between(stem, end, .59)
-      mid[2] += size * .096
+    const fold = (path, lit, drawVein = true) => {
+      const end = path.at(-1), mid = shift(between(stem, end, .59), 0, 0, size * .096)
       const ink = lit ? light : middle
+      const lip = path.map((p, i) => shift(between(p, mid, .047), 0, 0, i > 0 && i < path.length - 1 ? .88 : 0))
       if (path[0] !== stem) face(ink, [path[0], stem, mid], .71, 1.04)
       for (let i = 1; i < path.length; i++) {
-        const a = path[i - 1], b = path[i]
-        const lipA = between(a, mid, .047), lipB = between(b, mid, .047)
-        if (i > 1) lipA[2] += .88
-        if (i < path.length - 1) lipB[2] += .88
-        face(ink, [mid, lipA, lipB], 1.09, .83 + .092 * (i % 3))
-        face(shadow, [a, b, lipB, lipA], .63, 1.15)
-        if (i === 3 && path.length > 5) line(face, vein, mid, lipB, size * .012)
+        face(ink, [mid, lip[i - 1], lip[i]], 1.09, .83 + .092 * (i % 3))
+        face(shadow, facet(path, lip, i - 1), .63, 1.15)
+        if (i === 3 && path.length > 5) line(face, vein, mid, lip[i], size * .012)
       }
       if (drawVein) {
         line(face, vein, stem, mid, size * .022, size * .012)
@@ -346,12 +339,12 @@ function mapleLeaf(face, x, y, z, size, angle, roll, curl, palette) {
       }
     }
     const lit = side < 0
-    fold(upper, [stem, edge(.152, -.042), edge(.267, -.023), edge(.483, -.079), edge(.48, -.026), upper], !lit)
-    fold(upper, [notch, edge(.546, .123), edge(.503, .042), upper], lit, false)
-    fold(lower, [notch, edge(.444, .25), edge(.571, .267), edge(.542, .324),
+    fold([stem, edge(.152, -.042), edge(.267, -.023), edge(.483, -.079), edge(.48, -.026), upper], !lit)
+    fold([notch, edge(.546, .123), edge(.503, .042), upper], lit, false)
+    fold([notch, edge(.444, .25), edge(.571, .267), edge(.542, .324),
       edge(.665, .397), edge(.597, .434), lower], !lit)
-    fold(lower, [deep, edge(.357, .617), edge(.342, .577), edge(.482, .677), edge(.518, .592), lower], lit, false)
-    fold(tip, [deep, edge(.216, .692), edge(.167, .662), edge(.178, .801),
+    fold([deep, edge(.357, .617), edge(.342, .577), edge(.482, .677), edge(.518, .592), lower], lit, false)
+    fold([deep, edge(.216, .692), edge(.167, .662), edge(.178, .801),
       edge(.119, .764), edge(.105, .897), edge(.064, .848), tip], lit, lit)
   }
 }
@@ -362,11 +355,9 @@ function mapleKeys(face) {
     [[158, 323, 13], [151, 311, 9], [170, 313, 12]],
     [[206, 298, 5], [194, 299, 4], [205, 288, 2]]
   ]) {
-    const ridge = between(seed, tip, .59)
-    ridge[2] += 6
+    const ridge = shift(between(seed, tip, .59), 0, 0, 6)
     for (const edge of [left, right]) {
-      const shoulder = between(edge, seed, .4), end = between(tip, edge, .43)
-      end[1] += 2.5
+      const shoulder = between(edge, seed, .4), end = shift(between(tip, edge, .43), 0, 2.5, 0)
       face(edge === left ? 0xd58237 : 0xf5b755, [ridge, seed, shoulder, edge, end, tip], .69, 1.31)
     }
     line(face, 0xffdd7c, seed, ridge, 2)
@@ -424,22 +415,19 @@ function canopy(face, start, end, height, depth, tone) {
     if (!last || i === rise.length - 1) face(colors[4], ring)
     if (last) for (let j = 0; j < ring.length; j++) {
       const k = (j + 1) % ring.length, shade = tone * (1.13 - .34 * t)
-      face(colors[j], [last[j], last[k], ring[k], ring[j]], shade * 1.04, shade * .88)
+      face(colors[j], facet(last, ring, j, k), shade * 1.04, shade * .88)
       if (j > 3 || i < 2) continue
       const wave = sin(i * 4.87 + j * 3.4 + start[0]), span = length / (rise.length - 1)
       const a = between(last[j], ring[j], .3 + .21 * wave)
       const b = between(ring[j], ring[k], .7)
       const c = between(last[k], ring[k], .13)
       const point = [a[0] - span * (.69 + .33 * wave), a[1] + (j - .8) * 1.59, a[2] + 1.9]
-      const crest = between(a, b, .47)
-      crest[1] -= j === 0 ? 3.5 : .84
-      crest[2] += 4
+      const crest = shift(between(a, b, .47), 0, j === 0 ? -3.5 : -.84, 4)
       const ink = j === 0 && i < 5 ? 0x819467 : colors[j]
       if (j === 0 || j === 2) {
         const glint = j === 2 ? 0x3e6968 : i < 5 ? 0xe4c272 : 0x73aaa0
         const frond = [point[0] - span * .17, point[1] + wave * 3.3 + 2.2, point[2] + 1.7]
-        const fork = between(crest, point, .32)
-        fork[2] += 1.8
+        const fork = shift(between(crest, point, .32), 0, 0, 1.8)
         face(ink, [crest, fork, frond], shade, shade * 1.38)
         face(colors[j], [crest, c, frond], shade * .94, shade * 1.4)
         line(face, glint, fork, frond, j === 0 ? 2.1 : 1.5)

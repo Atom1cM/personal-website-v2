@@ -1,4 +1,4 @@
-import { metalwork, surface } from './railway-geometry.js'
+import { metalwork, sides, surface } from './scenery/craft.js'
 
 const depth = .68
 const spring = -1.62
@@ -46,7 +46,7 @@ function tunnel(side) {
     face(ink, [lip, end, t, s], .045, .42)
     face(key ? 0xffcb89 : ink, [s, t, mouth(b - .009, outer, leading), mouth(a + .009, outer, leading)], .72, 1.21)
   })
-  for (const sign of [-1, 1]) {
+  for (const sign of sides) {
     const low = sign < 0 ? -wall : radius, high = sign < 0 ? -radius : wall
     box(0x6f4437, 0, recess, -.14, 2.15, low, high)
     const z = sign * (radius - .003)
@@ -68,10 +68,9 @@ function tunnel(side) {
   // Folded granite shoulders follow the silhouette of the nearby peaks.
   const rock = [0x768588, 0x485c66, 0x9a9d90, 0x647880, 0x859599]
   const ridge = [[.07, 2.13], [1.3, 2.63], [2.4, 2.99], [3.74, 2.56], [5.4, 2.15], [7.9, -.04]]
-  for (const sign of [-1, 1]) {
+  for (const sign of sides) {
     let last
-    for (let i = 0; i < ridge.length; i++) {
-      const [x, y] = ridge[i]
+    for (const [i, [x, y]] of ridge.entries()) {
       const inset = i % 2 ? .35 : .05
       const edge = [
         [x - (i ? .4 : 1.25), -2.36, sign * (3.62 - inset)],
@@ -101,7 +100,7 @@ function tunnel(side) {
 }
 
 export function viaduct() {
-  const arches = [span(middle, true), tunnel(-1), tunnel(1)]
+  const arches = [span(middle, true), ...sides.map(tunnel)]
   const bridge = span(bay)
   for (const i of [-2, -1, 1, 2]) {
     const pier = surface(bridge.geometry, { ...bridge.style })
@@ -133,7 +132,7 @@ function span(width, central = false) {
       face(voussoirs[(i * 5 + j) % 7], [curve(a + .0036, -.004, z0 - .008), curve(b - .0036, -.004, z0 - .008),
         curve(b - .0036, -.004, z1 + .008), curve(a + .0036, -.004, z1 + .008)], shade * light(z0), shade * light(z1))
     }
-    for (const side of [-1, 1]) {
+    for (const side of sides) {
       const z = depth * side
       const p = curve(a, 0, z), q = curve(b, 0, z)
       const out = z + (key ? .077 : .054) * side
@@ -164,7 +163,7 @@ function span(width, central = false) {
     }
   })
 
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const edge = side * width / 2
     // The arch feet run below grade. Narrow stepped ledges and a pilaster
     // stand proud of the masonry on every pier.
