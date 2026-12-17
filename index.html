@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#91cee0">
   <meta name="description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
-  <link rel="canonical" href="https://atom1cm.github.io/personal-website-v2/">
-  <meta property="og:url" content="https://atom1cm.github.io/personal-website-v2/">
+  <script>location.replace("https://atom1cm.github.io/" + location.search + location.hash)</script>
+  <link rel="canonical" href="https://atom1cm.github.io/">
+  <meta property="og:url" content="https://atom1cm.github.io/">
   <meta property="og:type" content="profile">
   <meta property="og:site_name" content="Lucas Daniel">
   <meta property="og:title" content="Lucas Daniel · Finance at the University of Washington">
   <meta property="og:description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
-  <meta property="og:image" content="https://atom1cm.github.io/personal-website-v2/lucas-daniel.jpg">
+  <meta property="og:image" content="https://atom1cm.github.io/lucas-daniel.jpg">
   <meta property="og:image:alt" content="Lucas Daniel’s illustrated trail from North Texas to San Francisco">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
@@ -19,71 +20,20 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Lucas Daniel · Finance at the University of Washington">
   <meta name="twitter:description" content="I’m Lucas Daniel. I moved from North Texas to Seattle to study finance at UW Foster. I plan to start in investment banking in San Francisco in July 2027.">
-  <meta name="twitter:image" content="https://atom1cm.github.io/personal-website-v2/lucas-daniel.jpg">
+  <meta name="twitter:image" content="https://atom1cm.github.io/lucas-daniel.jpg">
   <meta name="twitter:image:alt" content="Lucas Daniel’s illustrated trail from North Texas to San Francisco">
   <title>Lucas Daniel · Finance at the University of Washington</title>
   <link rel="icon" href="/personal-website-v2/assets/mountain-BUYCoI4g.svg">
-  <link rel="preload" href="/personal-website-v2/assets/display-BMf2mM8B.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/personal-website-v2/assets/body-Dr4CR3h2.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/personal-website-v2/assets/pen-C50yMyKy.woff2" as="font" type="font/woff2" crossorigin>
-  <script>
-    const openingChapter = () => document.getElementById(location.hash.slice(1))?.closest('.journal section')
-    if (new URLSearchParams(location.search).get('view') !== 'story') {
-      document.documentElement.className = 'trail starting'
-      // Browsers can wait for the module before matching :target. Pick the
-      // right chapter and escape links as soon as the HTML is parsed.
-      document.addEventListener('readystatechange', function selectOpening() {
-        if (!document.documentElement.classList.contains('starting')) return
-        const stop = openingChapter()
-        document.querySelector('[data-opening]')?.removeAttribute('data-opening')
-        if (stop) stop.dataset.opening = ''
-        document.querySelector('.skip').hash = document.querySelector('.about').hash = stop?.id || ''
-        // Back and Forward can change the bookmark before the graphics load.
-        window.addEventListener('hashchange', selectOpening, { once: true })
-      }, { once: true })
-    }
-    // If the entry module fails, preserve the bookmark on trips to About
-    // from either a direct story link or the illustrated opening.
-    document.addEventListener('DOMContentLoaded', () => {
-      // Initial fragment navigation can drop keyboard focus after a slow
-      // module load. Leave any newer choice of control alone.
-      const focus = document.activeElement
-      if (focus?.matches(':focus-visible')) {
-        window.addEventListener('load', () => requestAnimationFrame(() => {
-          if (document.activeElement !== document.body && document.activeElement !== focus) return
-          // WebKit can still report focus on the hidden reading link here.
-          if (focus.matches('.skip') && !document.documentElement.classList.contains('trail')) {
-            const heading = (openingChapter() || document.querySelector('#trailhead')).querySelector('h1,h2')
-            heading.tabIndex = -1
-            heading.focus({ preventScroll: true })
-          } else focus.focus({ preventScroll: true })
-        }), { once: true })
-      }
-      if (!document.getElementById('landscape')) return
-      document.documentElement.className = ''
-      document.title = 'Lucas Daniel · My story'
-      const about = document.querySelector('.about')
-      about.search = '?view=story'
-      function linkChapter() {
-        const stop = openingChapter()
-        about.hash = stop?.id || ''
-        stop?.scrollIntoView()
-      }
-      linkChapter()
-      window.addEventListener('hashchange', linkChapter)
-    })
-  </script>
   <noscript>
     <style>.tools noscript{display:contents}.tools noscript a{display:none}:root:has(.chapter:target,.chapter .note:target) .tools>.about{display:none}:is(:root:has(#before-foster:target,#overlook:target) .tools [href$=\#before-foster],:root:has(#washington:target) .tools [href$=\#washington],:root:has(#quantum:target) .tools [href$=\#quantum],:root:has(#td:target) .tools [href$=\#td],:root:has(#travel:target) .tools [href$=\#travel],:root:has(#hobbies:target,#ideas:target) .tools [href$=\#hobbies],:root:has(#summit:target) .tools [href$=\#summit]){display:flex}</style>
   </noscript>
-  <script type="module" crossorigin src="/personal-website-v2/assets/index-6q_X3FXT.js"></script>
   <link rel="stylesheet" crossorigin href="/personal-website-v2/assets/index-C55jZ_gn.css">
 </head>
 <body>
   <!-- Explicit zero tab indices keep the links in document order for
        WebKit users whose Tab key otherwise visits form controls only. -->
   <header>
-    <a tabindex="0" class="paper resume" href="./" hidden>Walk the trail
+    <a tabindex="0" class="paper resume" href="/" hidden>Walk the trail
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
     </a>
     <button class="paper map-button" aria-labelledby="map-name map-counter" aria-haspopup="dialog" aria-controls="map">
@@ -92,16 +42,16 @@
       <span class="counter" id="map-counter">01 / 08</span>
     </button>
     <nav class="paper tools" aria-label="Story and contact">
-      <a tabindex="0" class="skip" href="?view=story" aria-label="Read story · All eight stops">Read<span> story</span></a>
-      <a tabindex="0" class="about" href="about.html">About</a>
+      <a tabindex="0" class="skip" href="/?view=story" aria-label="Read story · All eight stops">Read<span> story</span></a>
+      <a tabindex="0" class="about" href="/about.html">About</a>
       <noscript>
-        <a tabindex="0" href="about.html#before-foster">About</a>
-        <a tabindex="0" href="about.html#washington">About</a>
-        <a tabindex="0" href="about.html#quantum">About</a>
-        <a tabindex="0" href="about.html#td">About</a>
-        <a tabindex="0" href="about.html#travel">About</a>
-        <a tabindex="0" href="about.html#hobbies">About</a>
-        <a tabindex="0" href="about.html#summit">About</a>
+        <a tabindex="0" href="/about.html#before-foster">About</a>
+        <a tabindex="0" href="/about.html#washington">About</a>
+        <a tabindex="0" href="/about.html#quantum">About</a>
+        <a tabindex="0" href="/about.html#td">About</a>
+        <a tabindex="0" href="/about.html#travel">About</a>
+        <a tabindex="0" href="/about.html#hobbies">About</a>
+        <a tabindex="0" href="/about.html#summit">About</a>
       </noscript>
       <a tabindex="0" class="profile" href="https://www.linkedin.com/in/lucas-van-daniel/" target="_blank" rel="noopener noreferrer">LinkedIn
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
@@ -211,7 +161,7 @@
       </div>
       <div class="map-actions">
         <button class="switch-map" aria-controls="stops">View route</button>
-        <a tabindex="0" class="read-story" href="?view=story">
+        <a tabindex="0" class="read-story" href="/?view=story">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14"/></svg>
           Read all eight stops
         </a>
