@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 144 144">
+  <defs>
+    <linearGradient id="steel" x2=".86" y2=".44">
+      <stop stop-color="#ffe9af"/>
+      <stop offset=".26" stop-color="#fff3d2"/>
+      <stop offset=".55" stop-color="#b1c2b5"/>
+      <stop offset=".8" stop-color="#799698"/>
+      <stop offset="1" stop-color="#435966"/>
+    </linearGradient>
+    <linearGradient id="iron" x2=".3" y2="1">
+      <stop stop-color="#273f47"/>
+      <stop offset=".47" stop-color="#59626a"/>
+      <stop offset=".56" stop-color="#946245"/>
+      <stop offset="1" stop-color="#51362e"/>
+    </linearGradient>
+    <linearGradient id="paint" x2=".28" y2="1">
+      <stop stop-color="#ffab47"/>
+      <stop offset=".4" stop-color="#e25326"/>
+      <stop offset="1" stop-color="#9d2920"/>
+    </linearGradient>
+    <linearGradient id="cloth" x1="0" y1=".45" x2="1" y2=".28">
+      <stop stop-color="#402e38" stop-opacity=".48"/>
+      <stop offset=".22" stop-color="#415483" stop-opacity="0"/>
+      <stop offset=".38" stop-color="#ffcf86" stop-opacity=".25"/>
+      <stop offset=".52" stop-color="#ffd794" stop-opacity="0"/>
+      <stop offset=".72" stop-color="#651d22" stop-opacity=".43"/>
+      <stop offset=".94" stop-color="#f48851" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="brass" cx=".31" cy=".23" r=".8">
+      <stop stop-color="#ffffca"/>
+      <stop offset=".39" stop-color="#ffbf50"/>
+      <stop offset="1" stop-color="#ac4725"/>
+    </radialGradient>
+    <g id="sail">
+      <path d="M-10-42Q-2-45 7-44L7-37 4-14 0-13-3-16Z" fill="#3d3f40"/>
+      <path d="M-8.5-41Q-2-43 5.6-43L5.5-37 3.1-15.6 0-15-2-17Z" fill="url(#steel)"/>
+      <path d="M-8.4-41Q-3-43 5.6-43L5.5-40Q-2-40-7.6-38Z" fill="#bf4a28"/>
+      <path d="M-8.4-41Q-2-43 5.6-43L-6.7-40-1-18Z" fill="#fff3b3"/>
+      <path d="M5.4-39 3-16 0-15Z" fill="#405564" opacity=".73"/>
+      <path d="M-5.5-30 4.6-34 4.4-31-5-28ZM-3.4-23 4-27 4-26Z" fill="#fff3d3" opacity=".6"/>
+      <path d="M-1-39 1-39-2-25Z" fill="#ffedc9" opacity=".27"/>
+      <circle cx="1.3" cy="-33" r="1" fill="#56646a"/>
+      <circle cx="1.1" cy="-33.4" r=".68" fill="#fff1c0"/>
+    </g>
+    <g id="bonnet">
+      <path d="M0 0Q1-9-2-24" fill="none" stroke="#36532a" stroke-width="2.6"/>
+      <path d="M-4-26Q0-31 3-24L2-22Q7-21 4-17 9-15 5-12 9-9 4-7L-1-9Q-8-6-7-11L-5-12Q-10-16-5-18-8-21-4-22Z" fill="#313568"/>
+      <path d="M-6-11Q-5-14-1-11L1-12Q5-14 6-10L2-8 0-10-4-9ZM-7-16Q-4-20 0-16L3-18Q7-14 2-13L0-15-3-13ZM-5-21Q-3-24-1-21L1-23Q6-21 2-19L-1-18Z" fill="#526ad0"/>
+      <path d="M-4-24Q-5-29-1-31L2-27 1-24ZM-5-21Q-4-23-1-20L-2-19ZM-6-16Q-3-18-1-15L-4-14ZM-6-11-3-12-1-10-4-9Z" fill="#92b9ff"/>
+      <path d="M-4-27-1-31 0-28-2-26ZM0-21 3-22 2-20ZM1-16 4-16 2-14Z" fill="#fff8d3"/>
+    </g>
+  </defs>
+
+  <!-- A low patch of ochre earth and buffalo grass. -->
+  <path d="M5 134 22 126 68 124 101 126 139 133 116 138 84 137 55 142 20 140Z" fill="#513620" opacity=".31"/>
+  <path d="M7 132 22 124 44 120 66 124 82 119 117 124 132 133 93 134 71 138 38 134 20 137Z" fill="#65502c"/>
+  <path d="M9 131 29 123 53 121 65 125 85 120 111 124 126 131 99 130 78 133 46 129 31 132Z" fill="#be7c39"/>
+  <path d="M25 124 51 121 44 125 58 127 37 127ZM78 125 89 121 111 124 94 125 104 129Z" fill="#f4bf62"/>
+  <path d="M99 130 87 113 100 119 96 107 108 119 117 109 114 120 130 115 117 128 128 130Z" fill="#405533"/>
+  <path d="M105 125 98 110 108 121 116 111 111 125ZM114 127 126 117 120 126 135 128Z" fill="#92a33b"/>
+  <path d="M97 107 106 116 110 108 111 118 107 120ZM120 121 132 115 125 122Z" fill="#ffcf52"/>
+  <path d="M101 132 90 121 101 127 108 114 105 129 117 122 111 131Z" fill="#6e812e"/>
+  <path d="M99 129 93 123 100 126ZM105 130 117 122 112 128ZM116 131 130 127 124 131Z" fill="#ecc35b"/>
+
+  <!-- Riveted legs and crossed stays flaring out from the pump. -->
+  <path d="M50 59 42 124H47L54 82 60 124H65L55 59Z" fill="#936640"/>
+  <path d="M52 56 50 123" stroke="#593729" stroke-width="3"/>
+  <path d="M35 94 73 128M69 94 25 128M39 77 70 100M65 76 32 100" fill="none" stroke="#533b31" stroke-width="5"/>
+  <path d="M34 93 73 127M69 93 26 127M39 76 70 99M65 75 32 99" fill="none" stroke="#d38947" stroke-width="2"/>
+  <path d="M20 132 43 53H49L29 132ZM54 55 61 53 84 132H75Z" fill="url(#iron)"/>
+  <path d="M22 128 42 59 45 60 25 128ZM56 59 59 62 79 129 76 129Z" fill="#ffc36a"/>
+  <path d="M29 96 71 94 72 100 29 101ZM31 77 72 75 72 82 31 83Z" fill="#52382a"/>
+  <path d="M29 96 71 94 71 96 29 98ZM31 77 72 75 72 78 31 80Z" fill="#e5994b"/>
+  <path d="M32 100 37 100 34 111ZM65 99 69 99 69 103Z" fill="#321e19" opacity=".6"/>
+  <path d="M33 98H36M65 97H68M50 111H53" stroke="#ffd37b" stroke-width="2"/>
+  <path d="M17 131 20 126 32 126 34 134 16 135ZM72 135 74 128 84 127 90 135Z" fill="#4c4133"/>
+  <path d="M17 131 20 126 30 126 26 130 25 134 17 134ZM74 128 84 127 79 131 73 134Z" fill="#aa9768"/>
+  <path d="M19 128 20 126 30 126 26 128ZM74 128 84 127 79 129Z" fill="#ffe198"/>
+
+  <!-- Vanes pitch into the light along their folded leading edge. -->
+  <path d="M53 42 123 27 123 46 53 51Z" fill="#573725"/>
+  <path d="M61 45 123 29 119 32 80 43 120 41 119 44Z" fill="#ea9b47"/>
+  <path d="M100 29 135 16 139 19 137 46 133 49 101 44Z" fill="#613b2d"/>
+  <path d="M102 30 135 18 137 20 135 45 133 47 103 42Z" fill="url(#paint)"/>
+  <path d="M102 30 135 18 137 20 134 20 104 32 103 41Z" fill="#ffe39c"/>
+  <path d="M106 33 134 23 132 44 106 40Z" fill="#ac311e" stroke="#efb15e" stroke-width="1.3"/>
+  <path d="M121 25 123 31 130 31 124 35 126 41 121 37 115 41 117 35 112 32 119 31Z" fill="#fff0bd"/>
+  <path d="M121 34V25L123 31ZM121 34 130 31 124 35ZM121 34 126 41 121 37ZM121 34 115 41 117 35ZM121 34 112 32 119 31Z" fill="#eeb870"/>
+  <g transform="translate(51 46) rotate(7)">
+    <g fill="none">
+      <circle r="33" stroke="#594531" stroke-width="3.6"/>
+      <circle r="33.6" stroke="#ffc367" stroke-width="1.3"/>
+      <circle r="15.6" stroke="#3c3d38" stroke-width="4"/>
+      <path d="M0-18V18M-15.6-9 15.6 9M-15.6 9 15.6-9" stroke="#5a3829" stroke-width="4"/>
+      <path d="M-1-18V18M-16-10 15 8M-16 8 15-10" stroke="#f1a046" stroke-width="1.4"/>
+    </g>
+    <use xlink:href="#sail"/>
+    <use xlink:href="#sail" transform="rotate(30)"/>
+    <use xlink:href="#sail" transform="rotate(60)"/>
+    <use xlink:href="#sail" transform="rotate(90)"/>
+    <use xlink:href="#sail" transform="rotate(120)"/>
+    <use xlink:href="#sail" transform="rotate(150)"/>
+    <use xlink:href="#sail" transform="rotate(180)"/>
+    <use xlink:href="#sail" transform="rotate(210)"/>
+    <use xlink:href="#sail" transform="rotate(240)"/>
+    <use xlink:href="#sail" transform="rotate(270)"/>
+    <use xlink:href="#sail" transform="rotate(300)"/>
+    <use xlink:href="#sail" transform="rotate(330)"/>
+  </g>
+  <circle cx="51" cy="46" r="10.2" fill="#533526"/>
+  <circle cx="51" cy="45" r="8.7" fill="url(#brass)"/>
+  <circle cx="51" cy="45" r="6.3" fill="#a3301e"/>
+  <path d="M45 45Q46 37 54 40L56 43 51 42Z" fill="#ff7533"/>
+  <path d="M46 48 47 49M45 44 46 43M50 40 51 40M55 42 56 43M56 47 55 48M51 50 50 50" stroke="#ffd065" stroke-width="1.5"/>
+  <circle cx="51" cy="45" r="3" fill="url(#brass)"/>
+
+  <!-- Lone Star flag streaming from its own staff. -->
+  <path d="M80 63 85 63 87 130 81 130Z" fill="#58362a"/>
+  <path d="M80 64 82 64 84 127 81 127Z" fill="#ffc565"/>
+  <circle cx="82.5" cy="62" r="4.2" fill="url(#brass)" stroke="#724124" stroke-width="1.4"/>
+  <path d="M84 67C108 53 118 76 141 63L139 101C119 115 106 93 85 105Z" fill="#fff5d6" stroke="#733a2a" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M84 86C108 72 119 95 140 82L139 101C119 115 106 93 85 105Z" fill="#ea4026"/>
+  <path d="M84 67Q94 61 105 63L105 101Q94 100 85 105Z" fill="#173d73"/>
+  <path d="M84 67C108 53 118 76 141 63L139 101C119 115 106 93 85 105Z" fill="url(#cloth)"/>
+  <path d="M85 68Q94 61 106 64L95 65 85 70ZM119 69Q130 70 140 64L139 67Q130 71 119 69Z" fill="#ffe698"/>
+  <path d="M94.5 72 97 79 104 79 98.5 83.7 100.8 90.7 94.5 86.6 88.4 91.2 90.5 84.1 85 80 92 79.3Z" fill="#fffcdf"/>
+  <path d="M107 99Q119 102 123 102L128 94 126 103 138 99Q128 109 107 99Z" fill="#9e221c" opacity=".66"/>
+  <path d="M109 66 115 67 115 81ZM137 69 139 67 138 78ZM87 70 89 70 87 78Z" fill="#fff4cb" opacity=".6"/>
+  <path d="M131 87 138 84 133 97ZM108 83 111 84 110 95Z" fill="#ff9b50" opacity=".47"/>
+
+  <!-- Bluebonnets and spear-shaped leaves in front of the footing. -->
+  <path d="M10 137 2 122 14 128 14 118 24 128 33 116 32 129 48 122 40 132 53 136 33 139Z" fill="#294b37"/>
+  <path d="M2 122 14 128 17 133ZM15 119 23 126 26 134ZM30 136 35 128 47 123 42 130ZM39 134 53 136 37 138Z" fill="#80a13f"/>
+  <use xlink:href="#bonnet" transform="translate(14 135) rotate(-14) scale(.8)"/>
+  <use xlink:href="#bonnet" transform="translate(24 134) rotate(5) scale(1.2)"/>
+  <use xlink:href="#bonnet" transform="translate(32 136) rotate(23) scale(.82)"/>
+  <path d="M6 134 17 133 13 127 27 134 34 129 33 136 42 136 23 140Z" fill="#41642b"/>
+  <path d="M9 132 23 136 12 136ZM27 136 34 129 32 135ZM51 132 61 132 57 134ZM96 129 110 128 101 131Z" fill="#e9b645"/>
+</svg>
