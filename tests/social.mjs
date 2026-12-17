@@ -1,5 +1,5 @@
 // node tests/social.mjs [build-directory]  (use the same SITE_URL as the build)
-// node tests/social.mjs https://atom1cm.github.io/personal-website-v2/
+// node tests/social.mjs https://atom1cm.github.io/
 // Checks the static inputs to link previews. It never submits a URL to a platform.
 import { deepEqual, equal, match, ok } from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
