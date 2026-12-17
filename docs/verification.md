@@ -1,8 +1,8 @@
-# Lucas Daniel · Local verification
+# Lucas Daniel · Portfolio checks
 
 December 15–17, 2026 UTC · Windows · Microsoft Edge 159, Chrome 158 and Windows WebKit
 
-[Trailhead](http://127.0.0.1:4186/) · [North Texas](http://127.0.0.1:4186/#before-foster) · [UW Foster](http://127.0.0.1:4186/#washington) · [Quantum Tech Partners](http://127.0.0.1:4186/#quantum) · [TD Securities](http://127.0.0.1:4186/#td) · [Travel](http://127.0.0.1:4186/#travel) · [Coffee by the fire](http://127.0.0.1:4186/#hobbies) · [San Francisco](http://127.0.0.1:4186/#summit) · [Reading view](http://127.0.0.1:4186/?view=story) · [About](http://127.0.0.1:4186/about.html)
+[Trailhead](https://atom1cm.github.io/personal-website-v2/) · [North Texas](https://atom1cm.github.io/personal-website-v2/#before-foster) · [UW Foster](https://atom1cm.github.io/personal-website-v2/#washington) · [Quantum Tech Partners](https://atom1cm.github.io/personal-website-v2/#quantum) · [TD Securities](https://atom1cm.github.io/personal-website-v2/#td) · [Travel](https://atom1cm.github.io/personal-website-v2/#travel) · [Coffee by the fire](https://atom1cm.github.io/personal-website-v2/#hobbies) · [San Francisco](https://atom1cm.github.io/personal-website-v2/#summit) · [Reading view](https://atom1cm.github.io/personal-website-v2/?view=story) · [About](https://atom1cm.github.io/personal-website-v2/about.html)
 
 ## The walk
 
@@ -72,7 +72,7 @@ These are individual local runs. Browser callbacks measure drawing work submitte
 
 The [sharing card](../public/lucas-daniel.jpg), [sample crops](sharing-crops.webp), About panoramas and image descriptions now start in North Texas. The desktop and phone illustrations each have a lossless master. Six map stamps share a 39,992-byte atlas. The windmill and latte use separate SVGs. The smaller atlas saves 14,826 bytes.
 
-Local checks parsed both pages with scripts disabled, including their first 2 KiB, and decoded the 1200 × 630 JPEG. A second build used a reserved HTTPS example origin to check canonical and absolute sharing links offline. Both builds include the three font licenses and the Three.js license. Live link previews still require a public origin.
+Local and live checks parsed both pages with scripts disabled, including their first 2 KiB, and decoded the 1200 × 630 JPEG. The canonical URLs and sharing image include the GitHub Pages project path. Both builds include the three font licenses and the Three.js license.
 
 A clean export reproduced 24 artwork and font files byte for byte. Keep `alpenglow-phone.webp`, `alpenglow-wide.webp` and `trail-map.webp` in `assets/web/`. The exporter reads its masters elsewhere and leaves those three images untouched.
 
@@ -88,18 +88,20 @@ The six full-size [stamp originals](https://github.com/Atom1cM/personal-website-
 
 Run `node tests/scenery.mjs` and `node tests/route.mjs` to exercise geometry and timing without a browser. With fontTools and WOFF support installed, `python -B scripts/prepare-art.py --check-fonts` validates the existing subsets. Use `--fonts-only` to regenerate them after changing the text.
 
-Run `npm run build` and `node tests/social.mjs`. With a local production preview at the address above, run `npm test`. Run `node tests/railway.mjs` separately for a sustained crossing. The `TRAIL_URL` environment variable selects a different preview. The default `BROWSER_CHANNEL` is `msedge`.
+Run `npm run build` and `node tests/social.mjs`. Start a production preview with `npm run preview -- --host 127.0.0.1 --port 4186 --strictPort`, then run `npm test` in another terminal. Run `node tests/railway.mjs` separately for a sustained crossing. The `TRAIL_URL` environment variable selects a different preview. The default `BROWSER_CHANNEL` is `msedge`.
 
 Run `python -B scripts/prepare-art.py` with Pillow and fontTools to export the artwork and fonts. After changing the panorama or type, run `python -B scripts/share-card.py --crops docs/sharing-crops.webp` to refresh the card and six sample crops. Rebuild before testing.
 
-## Before publication
+## Publishing to GitHub Pages
 
 The [trail and reading view](../index.html) and [About](../about.html) reflect the December 2026 graduation. If the July 2027 start changes, update both pages and their sharing descriptions together.
 
-Vite generates the Open Graph and Twitter tags from each page’s title and description. Set `SITE_URL` to the chosen HTTPS origin, run `npm run build:hosted`, then run `node tests/social.mjs` with the same environment. Publish the contents of `dist/`. After publication, the checker also accepts the live origin as its first argument.
+GitHub Pages serves the root of the `gh-pages` branch. Source changes on `main` go live when you publish a new build to `gh-pages`. Vite uses `SITE_URL` for assets, canonical links and social previews.
 
-## Checks that need hardware or a public site
+To build a release, set `SITE_URL` to `https://atom1cm.github.io/personal-website-v2/` in your shell. Run `npm run build:hosted` followed by `node tests/social.mjs` in that shell. Copy the contents of `dist/` to the root of `gh-pages`, keeping its empty `.nojekyll` file. Commit and push that branch. After deployment, verify both public pages with `node tests/social.mjs https://atom1cm.github.io/personal-website-v2/`.
+
+## Device and sharing checks
 
 - On iPhone Safari and Android Chrome, open Quantum and TD from a cold start. Check the moving wheel and train, retract the browser bar, rotate the open map and pinch to zoom. Check that the controls stay clear of the screen edges and that closing the map returns to the same stop.
 - With audible VoiceOver or NVDA, follow the route, skip a walk and select a stop from the map. Listen for one complete announcement per arrival. Repeat with rapid navigation to check interruptions.
-- Once a public origin is available, check the title, image and crop for both URLs in the intended sharing apps. A local build can check the tags and artwork only.
+- Check the title, image and crop for both URLs in the intended sharing apps. Each app may cache its own preview.

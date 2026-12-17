@@ -1,27 +1,30 @@
 import { defineConfig } from 'vite'
 
-function siteOrigin(value) {
-  // Check the input before URL can normalize away paths like /../ or extra slashes.
-  if (!/^https?:\/\/[^\s/\\@?#]+\/?$/i.test(value) || /:\/?$/.test(value) || !URL.canParse(value)) return
-  const { hostname, origin } = new URL(value)
-  if (hostname.startsWith('[')) return origin // URL already validated the IPv6 literal.
+function siteRoot(value) {
+  // Accept a project directory, but reject traversal before URL can normalize it.
+  const address = /^https?:\/\/([^\s/\\@?#]+)(?:\/[\w-]+)*\/?$/i.exec(value)
+  if (!address || address[1].endsWith(':') || !URL.canParse(value)) return
+  const url = new URL(value.endsWith('/') ? value : value + '/')
+  const { hostname } = url
+  if (hostname.startsWith('[')) return url // URL already validated the IPv6 literal.
   // URL accepts quotes and other unsafe characters even in a parsed hostname.
   const host = hostname.replace(/\.$/, '')
   const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-  if (host.length <= 253 && host.split('.').every(part => label.test(part))) return origin
+  if (host.length <= 253 && host.split('.').every(part => label.test(part))) return url
 }
 
 const site = process.env.SITE_URL
-const origin = siteOrigin(site) || ''
+const root = siteRoot(site)
 
 // Keep the card text in sync with each page, even when scripts are disabled.
 function socialTags(html, { path }) {
   const title = html.match(/<title>([^<]+)<\/title>/)?.[1]
   const description = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)?.[1]
   if (!title || !description) throw new Error(`Missing title or description for ${path}`)
-  const url = origin + (path.endsWith('/about.html') ? '/about.html' : '/')
+  const base = root?.href || '/'
+  const url = base + (path.endsWith('/about.html') ? 'about.html' : '')
   const shared = {
-    title, description, image: origin + '/lucas-daniel.jpg',
+    title, description, image: base + 'lucas-daniel.jpg',
     'image:alt': 'Lucas Daniel’s illustrated trail from North Texas to San Francisco'
   }
   const tags = []
@@ -30,7 +33,7 @@ function socialTags(html, { path }) {
       tags.push(`<meta ${attribute}="${prefix}:${key}" content="${value.replaceAll('"', '&quot;')}">`)
     }
   }
-  if (origin) tags.push(`<link rel="canonical" href="${url}">`, `<meta property="og:url" content="${url}">`)
+  if (root) tags.push(`<link rel="canonical" href="${url}">`, `<meta property="og:url" content="${url}">`)
   add('property', 'og', { type: 'profile', site_name: 'Lucas Daniel', ...shared,
     'image:type': 'image/jpeg', 'image:width': '1200', 'image:height': '630' })
   add('name', 'twitter', { card: 'summary_large_image', ...shared })
@@ -39,13 +42,14 @@ function socialTags(html, { path }) {
 }
 
 export default defineConfig({
+  base: root?.pathname || '/',
   plugins: [{
     name: 'social-cards',
     config(_, { mode }) {
       const hosted = mode === 'hosted'
-      if (hosted ? !origin.startsWith('https://') : site && !origin) {
+      if (hosted ? root?.protocol !== 'https:' : site && !root) {
         const scheme = hosted ? 'HTTPS' : 'HTTP or HTTPS'
-        throw new Error(`Set SITE_URL to an ${scheme} origin without credentials, path, query or fragment.`)
+        throw new Error(`Set SITE_URL to an ${scheme} site URL without credentials, query or fragment.`)
       }
     },
     transformIndexHtml: socialTags

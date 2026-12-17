@@ -1,5 +1,5 @@
 // node tests/social.mjs [build-directory]  (use the same SITE_URL as the build)
-// node tests/social.mjs https://your-public-origin.example/
+// node tests/social.mjs https://atom1cm.github.io/personal-website-v2/
 // Checks the static inputs to link previews. It never submits a URL to a platform.
 import { deepEqual, equal, match, ok } from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -7,15 +7,16 @@ import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const target = process.argv[2] || 'dist'
-const live = /^https?:\/\//i.test(target) ? new URL(target) : null
-if (live) {
-  ok(live.href === live.origin + '/', 'Pass a public site origin without credentials, a path, or query')
+const live = /^https?:\/\//i.test(target)
+const site = live ? target : process.env.SITE_URL
+const base = site ? new URL(site.endsWith('/') ? site : site + '/') : null
+if (base) {
+  ok(!base.username && !base.password && !base.search && !base.hash, 'Pass a site URL without credentials, query or fragment')
 }
-const origin = live?.origin || (process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : '')
 
 async function load(path, type) {
   if (!live) return readFile(join(target, path || 'index.html'))
-  const url = new URL(path, live)
+  const url = new URL(path, base)
   const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) })
   equal(response.status, 200, `${url} must return 200 directly, got ${response.status}`)
   const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
@@ -60,11 +61,11 @@ try {
     match(tags.title, /Lucas Daniel/)
     ok(tags.description?.trim(), `${name} lacks a description`)
     match(tags['og:image:alt'], /North Texas.*San Francisco/i, `${name} needs both ends of the trail in the image description`)
-    const url = origin ? origin + '/' + path : undefined
+    const url = base ? new URL(path, base).href : undefined
     const expected = {
       canonical: url, 'og:url': url, 'og:type': 'profile', 'og:site_name': 'Lucas Daniel',
       'og:title': tags.title, 'og:description': tags.description,
-      'og:image': origin + '/lucas-daniel.jpg', 'og:image:type': 'image/jpeg',
+      'og:image': base ? new URL('lucas-daniel.jpg', base).href : '/lucas-daniel.jpg', 'og:image:type': 'image/jpeg',
       'og:image:width': '1200', 'og:image:height': '630',
       'twitter:card': 'summary_large_image', 'twitter:title': tags.title,
       'twitter:description': tags.description, 'twitter:image': tags['og:image'],
@@ -95,7 +96,7 @@ try {
     ok(live, 'The built JPEG differs from the current source. Rebuild to update it.')
     console.warn('The live JPEG differs from the source. Check for cached artwork or image optimization.')
   }
-  if (!origin) console.log('Local fallback only. Set SITE_URL and run npm run build:hosted for public sharing.')
+  if (!base) console.log('Local fallback only. Set SITE_URL and run npm run build:hosted for public sharing.')
   else if (!live) console.log('Checked local build only. No live requests made.')
 } finally {
   await browser.close()

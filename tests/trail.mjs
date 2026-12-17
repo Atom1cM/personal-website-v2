@@ -73,7 +73,8 @@ async function slowOpening() {
   }, { times: 1 })
   try {
     await page.goto(new URL('#td', base).href, { waitUntil: 'commit' })
-    await page.waitForFunction(() => document.readyState !== 'loading')
+    // A remote stylesheet can still be in flight when parsing finishes.
+    await page.waitForFunction(() => document.readyState !== 'loading' && document.querySelector('link[rel="stylesheet"]')?.sheet)
     await page.waitForSelector('html.starting .skip')
     deepEqual(await sectionIds(visibleSections(page)), ['td'])
     equal(await linkHash(page, '.about'), '#td')
@@ -751,6 +752,7 @@ async function reading() {
     equal(await about.evaluate(el => el.hash), '#td')
     if (mode === 'story') equal(await linkHash(page, '.resume'), '#td')
     await about.click()
+    await page.waitForURL(url => url.pathname.endsWith('/about.html') && url.hash === '#td')
     const back = page.locator('.back:visible')
     equal(await back.evaluate(el => el.hash), '#td')
     equal(await back.evaluate(el => el.search), '?view=story')
